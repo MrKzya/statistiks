@@ -1,0 +1,29 @@
+{
+  "name": "План поездки",
+  "type": "private_group",
+  "id": 42,
+  "messages": [
+    {
+      "id": 1, "type": "message", "date": "2026-01-01T10:00:00", "date_unixtime": "1767261600",
+      "from": "Ира", "from_id": "a", "text": "Доброе утро! 😄",
+      "reactions": [{"emoji": "👍", "count": 2, "recent": [{"from_id": "b"}, {"from_id": "c"}]}]
+    },
+    {
+      "id": 2, "type": "message", "date": "2026-01-01T10:00:10", "date_unixtime": "1767261610",
+      "from": "Олег", "from_id": "b", "reply_to_message_id": 1, "via_bot": "@map",
+      "text": "Кто берёт с собой палатку и большой синий рюкзак? Вот карта.",
+      "text_entities": [
+        {"type": "plain", "text": "Кто берёт с собой палатку и большой синий рюкзак? "},
+        {"type": "text_link", "text": "Вот карта.", "href": "https://example.org/map"}
+      ]
+    },
+    {
+      "id": 3, "type": "message", "date": "2026-01-01T10:00:30", "date_unixtime": "1767261630",
+      "from": "Ира", "from_id": "a", "reply_to_message_id": 2, "forwarded_from": "Клуб", "text": "Доброе утро"
+    },
+    {"id": 4, "type": "message", "date": "2026-01-02T10:00:00", "date_unixtime": "1767348000", "from": "Ира", "from_id": "a", "text": "Доброе утро"},
+    {"id": 5, "type": "message", "date": "2026-01-02T10:00:01", "date_unixtime": "1767348001", "from": "Ира", "from_id": "a", "text": "Доброе утро"},
+    {"id": 6, "type": "message", "date": "2026-01-02T10:00:02", "date_unixtime": "1767348002", "from": "Ира", "from_id": "a", "text": "Доброе утро"},
+    {"id": 7, "type": "message", "from": "Олег", "from_id": "d", "photo": "pic.jpg"}
+  ]
+}
