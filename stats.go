@@ -69,7 +69,44 @@ func calculateStats(chat Chat) Stats {
 		}
 
 		stats.add(msg)
+		stats.Reactions.add(msg.Reactions)
+		stats.addSentReactions(msg)
 		user.add(msg)
+		user.Reactions.add(msg.Reactions)
+
+		// Анализ текста сообщения
+		text := extractText(msg.Text)
+		clean := cleanText(text, msg.TextEntities)
+
+		textStats, words := analyzeText(text, clean)
+
+		textStats.LongestDate = msg.Date
+
+		// Базовая статистика
+		stats.Text.add(textStats)
+		user.Text.add(textStats)
+
+		// Частотные словари
+		for i := range words {
+			words[i] = normalizeText(words[i])
+		}
+
+		stats.Text.addWords(words)
+		user.Text.addWords(words)
+		addEmojis(text, &stats.Text, &user.Text)
+		addLinks(msg.TextEntities, &stats.Text.Links, &user.Text.Links)
+
+		// Анализируем стиль сообщения один раз
+		style := analyzeStyle(clean, words)
+
+		stats.Text.Style.add(style)
+		user.Text.Style.add(style)
+
+		for _, sentence := range splitSentences(clean) {
+			sentenceWords := splitWords(normalizeText(sentence))
+
+			addPhrases(sentenceWords, &stats.Text, &user.Text)
+		}
 	}
 
 	return stats

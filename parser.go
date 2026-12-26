@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"strings"
 )
 
 // Переписка из Json файлика
@@ -22,4 +23,15 @@ func loadChat(path string) (Chat, error) {
 	}
 
 	return chat, nil
+}
+
+func splitSentences(text string) []string {
+	return strings.FieldsFunc(text, func(r rune) bool {
+		switch r {
+		case '.', '!', '?', '…', '\n', '\r', ';':
+			return true
+		}
+
+		return false
+	})
 }

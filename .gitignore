@@ -4,8 +4,14 @@ result.json
 
 # Compiled binaries
 /statistiks
+/statistiks.exe
 /bin/
 /dist/
+
+# Test coverage
+coverage*.out
+coverage*.html
+*.test
 
 # macOS
 .DS_Store
@@ -13,5 +19,3 @@ result.json
 # Editors
 .vscode/
 .idea/
-
-coverage.out

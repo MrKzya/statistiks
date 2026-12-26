@@ -27,6 +27,16 @@ func printStats(stats Stats, activity Activity) {
 	fmt.Println("Количество отправителей:", len(stats.Users))
 
 	printCounters(stats.Counters)
+	printTextStats(stats.Text)
+	printReactionStats(stats.Reactions, stats.Messages)
+
+	identified := countSentReactions(stats)
+
+	fmt.Printf("\nРеакций с известным автором: %d из %d (%.2f%%)\n",
+		identified,
+		stats.Reactions.Count,
+		percentage(identified, stats.Reactions.Count),
+	)
 
 	// Статистика каждого чатерса по убыванию активности
 	for _, user := range sortedUsers(stats) {
@@ -37,7 +47,18 @@ func printStats(stats Stats, activity Activity) {
 		fmt.Printf("Активность: %.2f%%\n", percent)
 
 		printCounters(user.Counters)
+		printTextStats(user.Text)
+		printReactionStats(user.Reactions, user.Messages)
+		printSentReactions(stats.SentReactions[user.ID], stats.Users)
+		printSignature(
+			"Фирменные слова",
+			signatureWords(user.Text, stats.Text, 20),
+		)
 
+		printSignature(
+			"Фирменные фразы",
+			signaturePhrases(user.Text, stats.Text, 20),
+		)
 		// Персональный стрик участника
 		streak := longestStreak(activity.UserDaily[user.ID])
 		printStreak("Личный стрик", streak)
@@ -279,4 +300,233 @@ func messageWord(n int) string {
 
 func dayWord(n int) string {
 	return plural(n, "день", "дня", "дней")
+}
+
+// Вывод текстовой статистики
+func printTextStats(stats TextStats) {
+	fmt.Println("\nТекстовая статистика")
+
+	if stats.Messages == 0 {
+		fmt.Println("Нет текстовых сообщений")
+		return
+	}
+
+	fmt.Println("Текстовых сообщений:", stats.Messages)
+	fmt.Println("Слов:", stats.Words)
+	fmt.Println("Символов:", stats.Characters)
+	fmt.Println("Символов без пробелов:", stats.CharactersNoSpace)
+	fmt.Println("Однословных сообщений:", stats.SingleWord)
+
+	avgWords := float64(stats.Words) / float64(stats.Messages)
+	avgChars := float64(stats.Characters) / float64(stats.Messages)
+
+	fmt.Printf("Среднее количество слов: %.2f\n", avgWords)
+	fmt.Printf("Средняя длина сообщения: %.2f\n", avgChars)
+	fmt.Printf("Медианная длина сообщения: %.2f\n",
+		median(stats.Lengths))
+
+	fmt.Println("Длина самого длинного сообщения:",
+		stats.LongestMessage)
+
+	date, err := parseDate(stats.LongestDate)
+	if err == nil {
+		fmt.Println("Дата отправки:",
+			date.Format("02.01.2006 15:04:05"))
+	}
+
+	// Лексическая статистика
+	unique := len(stats.WordFrequency)
+	singles := countSingles(stats.WordFrequency)
+
+	fmt.Println("\nЛексическая статистика")
+	fmt.Println("Уникальных словоформ:", unique)
+	fmt.Println("Встретились один раз:", singles)
+
+	fmt.Printf("Лексическое разнообразие: %.2f%%\n",
+		percentage(unique, stats.Words))
+
+	filtered := filterWords(stats.WordFrequency)
+
+	printFrequency("Топ-20 слов без стоп-слов",
+		topFrequency(filtered, 20))
+
+	printFrequency("Топ-20 любимых фраз",
+		topPhrases(stats.PhraseFrequency, 20))
+
+	printEmojiStats(stats)
+	printStyleStats(stats.Style, stats.Messages)
+	printLinkStats(stats.Links, stats.Messages)
+}
+
+// Вывод частотного рейтинга
+func printFrequency(title string, items []Frequency) {
+	if len(items) == 0 {
+		return
+	}
+
+	fmt.Println("\n" + title)
+
+	for i, item := range items {
+		fmt.Printf("%2d. %-20s — %d\n",
+			i+1, item.Value, item.Count)
+	}
+}
+
+func printSignature(title string, items []SignaturePhrase) {
+	if len(items) == 0 {
+		return
+	}
+
+	fmt.Println("\n" + title)
+
+	for i, item := range items {
+		fmt.Printf(
+			"%2d. %-25s — %d из %d (%.2f%%)\n",
+			i+1,
+			item.Value,
+			item.Count,
+			item.Total,
+			item.Share,
+		)
+	}
+}
+
+func printEmojiStats(stats TextStats) {
+	if stats.EmojiCount == 0 {
+		return
+	}
+
+	fmt.Println("\nСтатистика эмодзи")
+
+	fmt.Printf("Всего эмодзи: %d\n", stats.EmojiCount)
+	fmt.Printf("Уникальных эмодзи: %d\n", len(stats.EmojiFrequency))
+	fmt.Printf("Сообщений с эмодзи: %d\n", stats.EmojiMessages)
+
+	fmt.Printf("Доля текстовых сообщений с эмодзи: %.2f%%\n",
+		percentage(stats.EmojiMessages, stats.Messages))
+
+	fmt.Println("\nТоп-20 эмодзи")
+
+	for i, item := range topFrequency(stats.EmojiFrequency, 20) {
+		fmt.Printf("%2d. %s — %d\n",
+			i+1, item.Value, item.Count)
+	}
+}
+
+func printReactionStats(stats ReactionStats, messages int) {
+	if stats.Count == 0 {
+		return
+	}
+
+	fmt.Println("\nСтатистика реакций")
+
+	fmt.Printf("Получено реакций: %d\n", stats.Count)
+	fmt.Printf("Уникальных реакций: %d\n", len(stats.Frequency))
+	fmt.Printf("Сообщений с реакциями: %d\n", stats.Messages)
+
+	fmt.Printf("Доля сообщений с реакциями: %.2f%%\n",
+		percentage(stats.Messages, messages))
+
+	fmt.Printf("Максимум реакций на сообщение: %d\n", stats.Max)
+
+	fmt.Println("\nТоп-20 реакций")
+
+	for i, item := range topFrequency(stats.Frequency, 20) {
+		fmt.Printf("%2d. %s — %d\n",
+			i+1, item.Value, item.Count)
+	}
+}
+
+func printSentReactions(
+	stats *SentReactionStats,
+	users map[string]*UserStats,
+) {
+	if stats == nil || stats.Count == 0 {
+		return
+	}
+
+	fmt.Println("\nПоставленные реакции (по данным recent)")
+
+	fmt.Printf("Всего поставлено: %d\n", stats.Count)
+	fmt.Printf("Уникальных реакций: %d\n", len(stats.Frequency))
+
+	fmt.Println("\nЛюбимые реакции")
+
+	for i, item := range topFrequency(stats.Frequency, 20) {
+		fmt.Printf("%2d. %s — %d\n",
+			i+1, item.Value, item.Count)
+	}
+
+	if len(stats.Recipients) == 0 {
+		return
+	}
+
+	fmt.Println("\nКому чаще всего ставит реакции")
+
+	for i, item := range topFrequency(stats.Recipients, 10) {
+		name := item.Value
+
+		if recipient := users[item.Value]; recipient != nil {
+			if recipient.Name != "" {
+				name = recipient.Name
+			}
+		}
+
+		fmt.Printf("%2d. %-20s — %d\n",
+			i+1, name, item.Count)
+	}
+}
+
+// Выводим статистику стиля общения
+func printStyleStats(stats StyleStats, messages int) {
+	if messages == 0 {
+		return
+	}
+
+	fmt.Println("\nСтиль общения")
+
+	fmt.Printf("Сообщений со смехом: %d (%.2f%%)\n",
+		stats.LaughMessages,
+		percentage(stats.LaughMessages, messages))
+
+	fmt.Printf("Сообщений капсом: %d (%.2f%%)\n",
+		stats.CapsMessages,
+		percentage(stats.CapsMessages, messages))
+
+	fmt.Printf("Сообщений с вопросами: %d (%.2f%%)\n",
+		stats.QuestionMessages,
+		percentage(stats.QuestionMessages, messages))
+
+	fmt.Printf("Сообщений с восклицаниями: %d (%.2f%%)\n",
+		stats.ExclamationMessages,
+		percentage(stats.ExclamationMessages, messages))
+
+	fmt.Println()
+
+	fmt.Printf("Вопросительных знаков: %d\n", stats.QuestionMarks)
+	fmt.Printf("Восклицательных знаков: %d\n", stats.ExclamationMarks)
+	fmt.Printf("Многоточий: %d\n", stats.Ellipses)
+}
+
+// Выводим статистику ссылок
+func printLinkStats(stats LinkStats, messages int) {
+	if stats.Count == 0 {
+		return
+	}
+
+	fmt.Println("\nСтатистика ссылок")
+	fmt.Println("Всего ссылок:", stats.Count)
+	fmt.Println("Уникальных ссылок:", len(stats.URLs))
+	fmt.Println("Уникальных доменов:", len(stats.Domains))
+	fmt.Println("Сообщений со ссылками:", stats.Messages)
+
+	fmt.Printf(
+		"Доля текстовых сообщений со ссылками: %.2f%%\n",
+		percentage(stats.Messages, messages),
+	)
+
+	printFrequency(
+		"Топ-20 доменов",
+		topFrequency(stats.Domains, 20),
+	)
 }
