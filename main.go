@@ -10,12 +10,13 @@ func main() {
 		return
 	}
 
-	// инфа о переписке
-	printChatInfo(chat)
-
-	// Подсчет статистики
+	// Собираем статистику
 	stats := calculateStats(chat)
+	activity := calculateActivity(chat)
 
-	// вывод статистики
-	printStats(stats)
+	// Выводим результаты
+	printChatInfo(chat, activity)
+	printStats(stats, activity)
+	printActivity(activity)
+
 }

@@ -13,3 +13,5 @@ result.json
 # Editors
 .vscode/
 .idea/
+
+coverage.out
