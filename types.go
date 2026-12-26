@@ -10,24 +10,35 @@ type Chat struct {
 
 // Структура отдельного сообщения
 type Message struct {
-	ID     int    `json:"id"`
-	Type   string `json:"type"`
-	Date   string `json:"date"`
-	From   string `json:"from"`
-	FromID string `json:"from_id"`
-	Photo  string `json:"photo"`
+	ID            int    `json:"id"`
+	Type          string `json:"type"`
+	Date          string `json:"date"`
+	From          string `json:"from"`
+	FromID        string `json:"from_id"`
+	Photo         string `json:"photo"`
+	MediaType     string `json:"media_type"`
+	File          string `json:"file"`
+	FileSize      int64  `json:"file_size"`
+	PhotoFileSize int64  `json:"photo_file_size"`
+	Duration      int    `json:"duration_seconds"`
 }
 
 // статистика переписки
 type Stats struct {
-	TotalMessages int
-	TotalPhotos   int
-	Users         map[string]*UserStats
+	Counters
+	Users map[string]*UserStats
 }
 
 // Статистика одного чатерса
 type UserStats struct {
-	Name     string
-	Messages int
-	Photos   int
+	Name string
+	Counters
+}
+
+// Общие счетчики статистики
+type Counters struct {
+	Messages, Photos, Stickers, Videos, Circles int
+	Voice, Audio, Animations, Documents, Other  int
+	VoiceSeconds, CircleSeconds                 int
+	Bytes                                       int64
 }

@@ -20,17 +20,37 @@ func printChatInfo(chat Chat) {
 	}
 }
 
-// функция статистики переписки
+// функция вывода сттистики
 func printStats(stats Stats) {
 	fmt.Println("\nСтатистика переписки")
-	fmt.Println("Всего сообщений:", stats.TotalMessages)
-	fmt.Println("Всего фотографий:", stats.TotalPhotos)
 	fmt.Println("Количество отправителей:", len(stats.Users))
 
-	//кол-во сообщений каждого участника
+	printCounters(stats.Counters)
+
+	// статистика каждого чатерса
 	for _, user := range stats.Users {
 		fmt.Println("\nУчастник:", user.Name)
-		fmt.Println("  Сообщений:", user.Messages)
-		fmt.Println("  Фотографий:", user.Photos)
+		printCounters(user.Counters)
 	}
+}
+
+// счетчики сообщений и вложений
+func printCounters(c Counters) {
+	fmt.Println("Сообщений:", c.Messages)
+	fmt.Println("Фотографий:", c.Photos)
+	fmt.Println("Стикеров:", c.Stickers)
+	fmt.Println("Видео:", c.Videos)
+	fmt.Println("Кружочков:", c.Circles)
+	fmt.Println("Голосовых:", c.Voice)
+	fmt.Println("Аудиозаписей:", c.Audio)
+	fmt.Println("GIF:", c.Animations)
+	fmt.Println("Документов:", c.Documents)
+	fmt.Println("Прочих вложений:", c.Other)
+
+	// Продолжительность в секундах
+	fmt.Println("Длительность голосовых:", c.VoiceSeconds)
+	fmt.Println("Длительность кружочков:", c.CircleSeconds)
+
+	// Переводим байты в мебибайты
+	fmt.Printf("Размер вложений: %.2f МиБ\n", float64(c.Bytes)/(1024*1024))
 }

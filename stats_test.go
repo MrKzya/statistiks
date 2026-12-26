@@ -17,13 +17,13 @@ func TestCalculateStats(t *testing.T) {
 	stats := calculateStats(chat)
 
 	// Проверяем количество сообщений
-	if stats.TotalMessages != 3 {
-		t.Errorf("Ожидалось 3 сообщения, получено %d", stats.TotalMessages)
+	if stats.Messages != 3 {
+		t.Errorf("Ожидалось 3 сообщения, получено %d", stats.Messages)
 	}
 
 	// Проверяем количество фотографий
-	if stats.TotalPhotos != 1 {
-		t.Errorf("Ожидалась 1 фотография, получено %d", stats.TotalPhotos)
+	if stats.Photos != 1 {
+		t.Errorf("Ожидалась 1 фотография, получено %d", stats.Photos)
 	}
 
 	// Проверяем количество отправителей

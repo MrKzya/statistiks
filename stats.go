@@ -1,5 +1,43 @@
 package main
 
+// обновление счетчиков на основе одного сообщения
+func (c *Counters) add(msg Message) {
+	c.Messages++
+	c.Bytes += msg.PhotoFileSize + msg.FileSize
+
+	switch msg.MediaType {
+	case "sticker":
+		c.Stickers++
+
+	case "video_file":
+		c.Videos++
+
+	case "video_message":
+		c.Circles++
+		c.CircleSeconds += msg.Duration
+
+	case "voice_message":
+		c.Voice++
+		c.VoiceSeconds += msg.Duration
+
+	case "audio_file":
+		c.Audio++
+
+	case "animation":
+		c.Animations++
+
+	case "":
+		if msg.Photo != "" {
+			c.Photos++
+		} else if msg.File != "" {
+			c.Documents++
+		}
+
+	default:
+		c.Other++
+	}
+}
+
 // Функция подсчета статистики
 func calculateStats(chat Chat) Stats {
 	var stats Stats
@@ -24,13 +62,8 @@ func calculateStats(chat Chat) Stats {
 			stats.Users[msg.FromID] = user
 		}
 
-		stats.TotalMessages++
-		user.Messages++
-
-		if msg.Photo != "" {
-			stats.TotalPhotos++
-			user.Photos++
-		}
+		stats.add(msg)
+		user.add(msg)
 	}
 
 	return stats
