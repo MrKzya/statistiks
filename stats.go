@@ -76,7 +76,8 @@ func calculateStats(chat Chat) Stats {
 
 		// Анализ текста сообщения
 		text := extractText(msg.Text)
-		clean := cleanText(text, msg.TextEntities)
+		entities := messageEntities(msg)
+		clean := cleanText(text, entities)
 
 		textStats, words := analyzeText(text, clean)
 
@@ -94,7 +95,7 @@ func calculateStats(chat Chat) Stats {
 		stats.Text.addWords(words)
 		user.Text.addWords(words)
 		addEmojis(text, &stats.Text, &user.Text)
-		addLinks(msg.TextEntities, &stats.Text.Links, &user.Text.Links)
+		addLinks(entities, &stats.Text.Links, &user.Text.Links)
 
 		// Анализируем стиль сообщения один раз
 		style := analyzeStyle(clean, words)

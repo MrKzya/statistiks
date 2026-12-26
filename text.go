@@ -148,3 +148,37 @@ func normalizeText(text string) string {
 
 	return text
 }
+
+// Берём разметку из text, если отдельного списка нет
+func messageEntities(msg Message) []TextEntity {
+	if len(msg.TextEntities) > 0 {
+		return msg.TextEntities
+	}
+
+	var parts []json.RawMessage
+
+	if len(msg.Text) == 0 || msg.Text[0] != '[' ||
+		json.Unmarshal(msg.Text, &parts) != nil {
+		return nil
+	}
+
+	entities := make([]TextEntity, 0, len(parts))
+
+	for _, part := range parts {
+		var e TextEntity
+
+		if part[0] == '"' {
+			e.Type = "plain"
+
+			if json.Unmarshal(part, &e.Text) != nil {
+				return nil
+			}
+		} else if json.Unmarshal(part, &e) != nil {
+			return nil
+		}
+
+		entities = append(entities, e)
+	}
+
+	return entities
+}

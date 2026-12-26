@@ -31,36 +31,32 @@ func linkDomain(link string) string {
 		return ""
 	}
 
-	// Telegram распознаёт ссылки даже без протокола
-	// Проверяем ссылки без явно указанного протокола
-	if !strings.Contains(link, "://") {
-		host, _, _ := strings.Cut(link, "/")
-		host, _, _ = strings.Cut(host, ":")
+	// Проверяем протокол только в начале адреса
+	lower := strings.ToLower(link)
 
-		dot := strings.LastIndex(host, ".")
-		if dot == -1 {
-			return ""
-		}
+	explicit := strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "http://")
 
-		extension := strings.ToLower(host[dot+1:])
-
-		if fileExtensions[extension] {
-			return ""
-		}
-
+	if !explicit {
 		link = "https://" + link
 	}
 
 	parsed, err := url.Parse(link)
-	if err != nil {
-		return ""
-	}
-
-	if parsed.Scheme != "https" && parsed.Scheme != "http" {
+	if err != nil || parsed.User != nil {
 		return ""
 	}
 
 	domain := strings.ToLower(parsed.Hostname())
+
+	// Отсеиваем возможные имена файлов
+	if !explicit {
+		dot := strings.LastIndex(domain, ".")
+
+		if dot <= 0 || fileExtensions[domain[dot+1:]] {
+			return ""
+		}
+	}
+
 	domain = strings.TrimPrefix(domain, "www.")
 
 	// Объединяем разные адреса YouTube

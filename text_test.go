@@ -222,3 +222,61 @@ func TestTextStatsAdd(t *testing.T) {
 		t.Error("Неверное количество сохранённых длин")
 	}
 }
+
+// Проверяем восстановление разметки из поля text
+func TestMessageEntitiesFallback(t *testing.T) {
+	msg := Message{
+		Text: json.RawMessage(`[
+            "Смотри ",
+            {
+                "type": "link",
+                "text": "https://example.org/?q=test"
+            }
+        ]`),
+	}
+
+	entities := messageEntities(msg)
+
+	if len(entities) != 2 {
+		t.Fatalf("Ожидалось 2 элемента, получено %d", len(entities))
+	}
+
+	if entities[0].Type != "plain" {
+		t.Error("Первый элемент должен быть обычным текстом")
+	}
+
+	if entities[1].Type != "link" {
+		t.Error("Второй элемент должен быть ссылкой")
+	}
+
+	text := extractText(msg.Text)
+	clean := cleanText(text, entities)
+
+	stats, words := analyzeText(text, clean)
+
+	if stats.Words != 1 {
+		t.Error("Ссылка попала в подсчёт слов")
+	}
+
+	style := analyzeStyle(clean, words)
+
+	if style.QuestionMarks != 0 {
+		t.Error("Параметры URL попали в статистику вопросов")
+	}
+}
+
+// Готовая разметка имеет приоритет
+func TestMessageEntitiesPriority(t *testing.T) {
+	msg := Message{
+		Text: json.RawMessage(`["Другой текст"]`),
+		TextEntities: []TextEntity{
+			{Type: "plain", Text: "Привет"},
+		},
+	}
+
+	entities := messageEntities(msg)
+
+	if len(entities) != 1 || entities[0].Text != "Привет" {
+		t.Error("Не использована готовая разметка")
+	}
+}

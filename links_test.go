@@ -23,6 +23,11 @@ func TestLinkDomain(t *testing.T) {
 		{"github.com/user/Main.java", "github.com"},
 		{"https://example.com/Main.java", "example.com"},
 		{"кубыпобеда.рф", "кубыпобеда.рф"},
+		{"example.org/?next=https://github.com", "example.org"},
+		{"Main.java?x=1", ""},
+		{"https://example.org/file.java?x=1", "example.org"},
+		{"https://user:pass@example.org", ""},
+		{"HTTPS://GITHUB.COM/test", "github.com"},
 	}
 
 	for _, test := range tests {
