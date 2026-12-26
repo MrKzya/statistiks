@@ -29,6 +29,11 @@ type Message struct {
 	Text          json.RawMessage `json:"text"`
 	Reactions     []Reaction      `json:"reactions"`
 	TextEntities  []TextEntity    `json:"text_entities"`
+	DateUnix      string          `json:"date_unixtime"`
+	ReplyToID     int             `json:"reply_to_message_id"`
+	Edited        string          `json:"edited"`
+	ForwardedFrom string          `json:"forwarded_from"`
+	ViaBot        string          `json:"via_bot"`
 }
 
 // статистика переписки
@@ -38,6 +43,7 @@ type Stats struct {
 	Text          TextStats
 	Reactions     ReactionStats
 	SentReactions map[string]*SentReactionStats
+	Meta          MessageMetaStats
 }
 
 // Статистика одного чатерса
@@ -47,6 +53,7 @@ type UserStats struct {
 	Name      string
 	Text      TextStats
 	Reactions ReactionStats
+	Meta      MessageMetaStats
 }
 
 // Общие счетчики статистики
@@ -185,4 +192,107 @@ type LinkStats struct {
 	Messages int
 	URLs     map[string]int
 	Domains  map[string]int
+}
+
+// Сообщение для анализа поведения
+type BehaviorMessage struct {
+	ID        int
+	FromID    string
+	Timestamp time.Time
+	ReplyToID int
+}
+
+// Отдельный диалог
+type Dialogue struct {
+	Start    time.Time
+	End      time.Time
+	FirstID  string
+	LastID   string
+	Messages int
+	HasReply bool
+}
+
+// Поведенческая статистика
+type BehaviorStats struct {
+	Dialogues       []Dialogue
+	Unanswered      int
+	AverageLength   float64
+	MedianLength    float64
+	AverageDuration time.Duration
+	MedianDuration  time.Duration
+	Longest         Dialogue
+	MostActive      Dialogue
+	Users           map[string]*UserBehavior
+}
+
+// Поведенческая статистика участника
+type UserBehavior struct {
+	Started    int
+	Finished   int
+	Unanswered int
+	Responses  ResponseStats
+	Runs       MessageRunStats
+	Replies    ReplyStats
+}
+
+// Статистика скорости ответа
+type ResponseStats struct {
+	Times   []int
+	Average float64
+	Median  float64
+	Fastest int
+	Slowest int
+	Buckets [6]int
+}
+
+// Статистика последовательных сообщений
+type MessageRunStats struct {
+	Lengths   []int
+	Average   float64
+	Median    float64
+	Longest   int
+	LongestAt time.Time
+	Singles   int
+	FivePlus  int
+}
+
+// Статистика явных ответов Telegram
+type ReplyStats struct {
+	Sent       int
+	Received   int
+	Self       int
+	Missing    int
+	Recipients map[string]int
+	Times      ResponseStats
+}
+
+// Редактирования, пересылки и использование ботов
+type MessageMetaStats struct {
+	Edited    int
+	Forwarded int
+	ViaBot    int
+	Sources   map[string]int
+	Bots      map[string]int
+}
+
+// Пара участников
+type UserPair struct {
+	First  string
+	Second string
+}
+
+// Взаимодействия между двумя участниками
+type Interaction struct {
+	Pair      UserPair
+	Replies   int
+	Reactions int
+}
+
+// Результат номинации
+type Award struct {
+	Title   string
+	Unit    string
+	Winners []string
+	Value   float64
+	Lower   bool
 }

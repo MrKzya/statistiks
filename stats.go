@@ -69,9 +69,12 @@ func calculateStats(chat Chat) Stats {
 		}
 
 		stats.add(msg)
+		stats.Meta.add(msg)
 		stats.Reactions.add(msg.Reactions)
 		stats.addSentReactions(msg)
+
 		user.add(msg)
+		user.Meta.add(msg)
 		user.Reactions.add(msg.Reactions)
 
 		// Анализ текста сообщения
