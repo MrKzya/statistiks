@@ -1,0 +1,15 @@
+# Telegram exports
+/data/
+result.json
+
+# Compiled binaries
+/statistiks
+/bin/
+/dist/
+
+# macOS
+.DS_Store
+
+# Editors
+.vscode/
+.idea/
