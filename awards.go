@@ -210,3 +210,15 @@ func awardRanking(awards []Award, pairs []Interaction) []Frequency {
 
 	return topFrequency(counts, len(counts))
 }
+
+// При ничьей показываем только выбранного победителя
+func userAwards(awards []Award, id string) []Award {
+	var result []Award
+	for _, award := range awards {
+		if slices.Contains(award.Winners, id) {
+			award.Winners = []string{id}
+			result = append(result, award)
+		}
+	}
+	return result
+}

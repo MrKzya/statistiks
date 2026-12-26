@@ -80,3 +80,14 @@ func calculateInteractions(stats Stats, behavior BehaviorStats) []Interaction {
 
 	return result
 }
+
+// Оставляем пары с выбранным участником
+func userInteractions(items []Interaction, id string) []Interaction {
+	var result []Interaction
+	for _, item := range items {
+		if item.Pair.First == id || item.Pair.Second == id {
+			result = append(result, item)
+		}
+	}
+	return result
+}

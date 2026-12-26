@@ -15,6 +15,11 @@ func parseDate(date string) (time.Time, error) {
 
 // собираем временную статистику переписку
 func calculateActivity(chat Chat) Activity {
+	return calculateUserActivity(chat, "")
+}
+
+// Пустой ID означает всю переписку
+func calculateUserActivity(chat Chat, id string) Activity {
 	var activity Activity
 
 	// Резервируем память под даты сообщений
@@ -27,7 +32,7 @@ func calculateActivity(chat Chat) Activity {
 	activity.DailySenders = make(map[string]int)
 
 	for _, msg := range chat.Messages {
-		if msg.Type != "message" {
+		if msg.Type != "message" || (id != "" && msg.FromID != id) {
 			continue
 		}
 
