@@ -1,5 +1,7 @@
 package main
 
+import "time"
+
 // Структура переписки
 type Chat struct {
 	Name     string    `json:"name"`
@@ -41,4 +43,18 @@ type Counters struct {
 	Voice, Audio, Animations, Documents, Other  int
 	VoiceSeconds, CircleSeconds                 int
 	Bytes                                       int64
+}
+
+// Временная статистика переписки
+type Activity struct {
+	FirstMessage time.Time
+	LastMessage  time.Time
+	Messages     int
+
+	// Количество сообщений по датам
+	Daily map[string]int
+
+	// Активность по часам и дням недели
+	Hourly  [24]int
+	Weekday [7]int
 }

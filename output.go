@@ -1,22 +1,22 @@
 package main
 
-import "fmt"
+import (
+	"fmt"
+	"time"
+)
 
 // функция вывода информации о чате
-func printChatInfo(chat Chat) {
-	count := len(chat.Messages)
-
+func printChatInfo(chat Chat, activity Activity) {
 	fmt.Println("Название:", chat.Name)
 	fmt.Println("Тип:", chat.Type)
 	fmt.Println("ID:", chat.ID)
-	fmt.Println("Количество записей:", count)
+	fmt.Println("Количество записей:", len(chat.Messages))
 
-	if count > 0 {
-		first := chat.Messages[0]
-		last := chat.Messages[count-1]
-
-		fmt.Println("Первое сообщение:", first.Date)
-		fmt.Println("Последнее сообщение:", last.Date)
+	if activity.Messages > 0 {
+		fmt.Println("Первое сообщение:",
+			activity.FirstMessage.Format("02.01.2006 15:04:05"))
+		fmt.Println("Последнее сообщение:",
+			activity.LastMessage.Format("02.01.2006 15:04:05"))
 	}
 }
 
@@ -58,10 +58,89 @@ func printCounters(c Counters) {
 	fmt.Printf("Размер вложений: %.2f МиБ\n", float64(c.Bytes)/(1024*1024))
 }
 
+// преобразуем дату в дд.мм.гггг
+func formatDate(date string) string {
+	parsed, err := time.Parse("2006-01-02", date)
+	if err != nil {
+		return date
+	}
+
+	return parsed.Format("02.01.2006")
+}
+
 func formatDuration(seconds int) string {
 	hours := seconds / 3600
 	minutes := seconds % 3600 / 60
 	seconds = seconds % 60
 
 	return fmt.Sprintf("%02d:%02d:%02d", hours, minutes, seconds)
+}
+
+// временная статистикаа
+func printActivity(activity Activity) {
+	fmt.Println("\nАктивность переписки")
+
+	if len(activity.Daily) == 0 {
+		fmt.Println("Нет сообщений с корректной датой")
+		return
+	}
+
+	// Границы переписки
+	fmt.Println("Активных дней:", len(activity.Daily))
+
+	// Количество сообщений по часам
+	fmt.Println("\nАктивность по часам")
+
+	for hour, count := range activity.Hourly {
+		fmt.Printf("%02d:00 — %d\n", hour, count)
+	}
+
+	days := [7]string{
+		"Воскресенье",
+		"Понедельник",
+		"Вторник",
+		"Среда",
+		"Четверг",
+		"Пятница",
+		"Суббота",
+	}
+
+	fmt.Println("\nАктивность по дням недели")
+
+	// дни недели начиная с понедельника
+	for i := 1; i <= 7; i++ {
+		day := i % 7
+		fmt.Printf("%s — %d\n", days[day], activity.Weekday[day])
+	}
+
+	// Продолжительность переписки
+	totalDays := calendarDays(activity.FirstMessage, activity.LastMessage)
+	activeDays := len(activity.Daily)
+
+	fmt.Println("\nОбщая активность")
+	fmt.Println("Календарных дней:", totalDays)
+	fmt.Println("Дней молчания:", totalDays-activeDays)
+
+	fmt.Printf("Сообщений в день: %.2f\n",
+		averageMessages(activity.Messages, totalDays))
+
+	fmt.Printf("Сообщений за активный день: %.2f\n",
+		averageMessages(activity.Messages, activeDays))
+
+	// Рекорды активности
+	hour := maxIndex(activity.Hourly[:])
+	weekday := maxIndex(activity.Weekday[:])
+	day, count := busiestDay(activity.Daily)
+
+	fmt.Println("\nРекорды активности")
+
+	fmt.Printf("Самый активный час: %02d:00 — %d сообщений\n",
+		hour, activity.Hourly[hour])
+
+	fmt.Printf("Самый активный день недели: %s — %d сообщений\n",
+		days[weekday], activity.Weekday[weekday])
+
+	fmt.Printf("Самая активная дата: %s — %d сообщений\n",
+		formatDate(day), count)
+
 }
