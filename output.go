@@ -21,20 +21,25 @@ func printChatInfo(chat Chat, activity Activity) {
 }
 
 // функция вывода статистики
-func printStats(stats Stats) {
+func printStats(stats Stats, activity Activity) {
 	fmt.Println("\nСтатистика переписки")
 	fmt.Println("Количество отправителей:", len(stats.Users))
 
 	printCounters(stats.Counters)
 
-	// статистика каждого чатерса по убыванию активности
+	// Статистика каждого чатерса по убыванию активности
 	for _, user := range sortedUsers(stats) {
 		fmt.Println("\nУчастник:", user.Name)
 
 		// Доля сообщений участника
 		percent := percentage(user.Messages, stats.Messages)
 		fmt.Printf("Активность: %.2f%%\n", percent)
+
 		printCounters(user.Counters)
+
+		// Персональный стрик участника
+		streak := longestStreak(activity.UserDaily[user.ID])
+		printStreak("Личный стрик", streak)
 	}
 }
 
@@ -121,11 +126,11 @@ func printActivity(activity Activity) {
 	fmt.Println("Календарных дней:", totalDays)
 	fmt.Println("Дней молчания:", totalDays-activeDays)
 
-	fmt.Printf("Сообщений в день: %.2f\n",
-		averageMessages(activity.Messages, totalDays))
+	fmt.Printf("В среднем за день: %.0f сообщений\n",
+    	averageMessages(activity.Messages, totalDays))
 
-	fmt.Printf("Сообщений за активный день: %.2f\n",
-		averageMessages(activity.Messages, activeDays))
+	fmt.Printf("В среднем за активный день: %.0f сообщений\n",
+    	averageMessages(activity.Messages, activeDays))
 
 	// Рекорды активности
 	hour := maxIndex(activity.Hourly[:])
@@ -143,4 +148,71 @@ func printActivity(activity Activity) {
 	fmt.Printf("Самая активная дата: %s — %d сообщений\n",
 		formatDate(day), count)
 
+	// Стрики общения
+	fmt.Println("\nНепрерывное общение")
+	printStreak("Общий стрик", longestStreak(activity.Daily))
+	printStreak("Совместный стрик", sharedStreak(activity, 2))
+
+	// Самая продолжительная пауза
+	gap := longestGap(activity.Timestamps)
+
+	if gap.Duration > 0 {
+		fmt.Println("\nСамая долгая пауза")
+		fmt.Println("Продолжительность:", formatGap(gap.Duration))
+		fmt.Println("Начало:", gap.Start.Format("02.01.2006 15:04:05"))
+		fmt.Println("Конец:", gap.End.Format("02.01.2006 15:04:05"))
+	}
+
+	// Рекорды активности за различные интервалы
+	fmt.Println("\nПиковая активность")
+
+	printPeak("За минуту", peakActivity(activity.Timestamps, time.Minute))
+	printPeak("За 5 минут", peakActivity(activity.Timestamps, 5*time.Minute))
+	printPeak("За 15 минут", peakActivity(activity.Timestamps, 15*time.Minute))
+	printPeak("За час", peakActivity(activity.Timestamps, time.Hour))
+	printPeak("За сутки", peakActivity(activity.Timestamps, 24*time.Hour))
+
+}
+
+// Выводим продолжительность и границы стрика
+func printStreak(name string, streak Streak) {
+	if streak.Days == 0 {
+		fmt.Printf("%s: нет\n", name)
+		return
+	}
+
+	fmt.Printf("%s: %d дн. (%s — %s)\n",
+		name,
+		streak.Days,
+		streak.Start.Format("02.01.2006"),
+		streak.End.Format("02.01.2006"),
+	)
+}
+
+// Форматируем продолжительные интервалы времени
+func formatGap(duration time.Duration) string {
+	seconds := int(duration.Seconds())
+
+	days := seconds / 86400
+	remaining := seconds % 86400
+
+	if days > 0 {
+		return fmt.Sprintf("%d дн. %s", days, formatDuration(remaining))
+	}
+
+	return formatDuration(remaining)
+}
+
+// Выводим рекорд активности за интервал
+func printPeak(name string, peak Peak) {
+	if peak.Count == 0 {
+		return
+	}
+
+	fmt.Printf("%s: %d сообщений\n", name, peak.Count)
+
+	fmt.Printf("  %s — %s\n",
+		peak.Start.Format("02.01.2006 15:04:05"),
+		peak.End.Format("02.01.2006 15:04:05"),
+	)
 }

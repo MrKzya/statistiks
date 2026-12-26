@@ -16,6 +16,7 @@ func main() {
 
 	// Выводим результаты
 	printChatInfo(chat, activity)
-	printStats(stats)
+	printStats(stats, activity)
 	printActivity(activity)
+
 }

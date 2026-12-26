@@ -1,6 +1,9 @@
 package main
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Формат даты в экспорте тг
 const telegramDateFormat = "2006-01-02T15:04:05"
@@ -14,8 +17,14 @@ func parseDate(date string) (time.Time, error) {
 func calculateActivity(chat Chat) Activity {
 	var activity Activity
 
+	// Резервируем память под даты сообщений
+	activity.Timestamps = make([]time.Time, 0,
+		len(chat.Messages))
+
 	// кол-во сообщений по датам
 	activity.Daily = make(map[string]int)
+	activity.UserDaily = make(map[string]map[string]int)
+	activity.DailySenders = make(map[string]int)
 
 	for _, msg := range chat.Messages {
 		if msg.Type != "message" {
@@ -29,6 +38,9 @@ func calculateActivity(chat Chat) Activity {
 		}
 
 		activity.Messages++
+
+		// Сохраняем время отправки сообщения
+		activity.Timestamps = append(activity.Timestamps, date)
 
 		// самое раннее сообщение
 		if activity.FirstMessage.IsZero() || date.Before(activity.FirstMessage) {
@@ -47,7 +59,29 @@ func calculateActivity(chat Chat) Activity {
 		// Активность по часам и дням недели
 		activity.Hourly[date.Hour()]++
 		activity.Weekday[date.Weekday()]++
+
+		// Собираем персональную активность
+		if msg.FromID != "" {
+			id := msg.FromID
+
+			// Создаем словарь дат нового участника
+			if activity.UserDaily[id] == nil {
+				activity.UserDaily[id] = make(map[string]int)
+			}
+
+			// Учитываем отправителя только один раз за день
+			if activity.UserDaily[id][day] == 0 {
+				activity.DailySenders[day]++
+			}
+
+			activity.UserDaily[id][day]++
+		}
 	}
+
+	// Сортируем сообщения в хронологическом порядке
+	slices.SortFunc(activity.Timestamps, func(a, b time.Time) int {
+		return a.Compare(b)
+	})
 
 	return activity
 }
@@ -105,4 +139,110 @@ func averageMessages(messages, days int) float64 {
 	}
 
 	return float64(messages) / float64(days)
+}
+
+// самая длинная серия дней общения
+func longestStreak(daily map[string]int) Streak {
+	var best Streak
+	var current Streak
+
+	// Даты активности
+	dates := make([]string, 0, len(daily))
+
+	for day := range daily {
+		dates = append(dates, day)
+	}
+
+	// Даты по возрастанию
+	slices.Sort(dates)
+
+	for _, day := range dates {
+		date, err := time.Parse("2006-01-02", day)
+		if err != nil {
+			continue
+		}
+
+		// Проверяем, идет ли день сразу за предыдущим
+		if current.Days > 0 && date.Equal(current.End.AddDate(0, 0, 1)) {
+			current.Days++
+		} else {
+			// Новая серия
+			current.Start = date
+			current.Days = 1
+		}
+
+		current.End = date
+
+		// Обновляем рекорд
+		if current.Days > best.Days {
+			best = current
+		}
+	}
+
+	return best
+}
+
+// Ищем серию дней с заданным минимумом участников
+func sharedStreak(activity Activity, minUsers int) Streak {
+	days := make(map[string]int)
+
+	for day, count := range activity.DailySenders {
+		if count >= minUsers {
+			days[day] = count
+		}
+	}
+
+	return longestStreak(days)
+}
+
+// Ищем самую длинную паузу между сообщениями
+func longestGap(timestamps []time.Time) Gap {
+	var best Gap
+
+	// Начинаем со второго сообщения
+	for i := 1; i < len(timestamps); i++ {
+		previous := timestamps[i-1]
+		current := timestamps[i]
+
+		// Разница между соседними сообщениями
+		duration := current.Sub(previous)
+
+		if duration > best.Duration {
+			best.Start = previous
+			best.End = current
+			best.Duration = duration
+		}
+	}
+
+	return best
+}
+
+// Ищем максимальное количество сообщений за заданный интервал
+func peakActivity(timestamps []time.Time, window time.Duration) Peak {
+	var best Peak
+
+	if window <= 0 {
+		return best
+	}
+
+	left := 0
+
+	for right, current := range timestamps {
+		// Убираем сообщения за пределами окна
+		for current.Sub(timestamps[left]) >= window {
+			left++
+		}
+
+		// Количество сообщений внутри окна
+		count := right - left + 1
+
+		// Обновляем рекорд
+		if count > best.Count {
+			best.Start = timestamps[left]
+			best.End = current
+			best.Count = count
+		}
+	}
+
+	return best
 }

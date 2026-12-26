@@ -61,6 +61,7 @@ func calculateStats(chat Chat) Stats {
 		// Если чатерса нет, то создаем его
 		if !exists {
 			user = &UserStats{
+				ID:   msg.FromID,
 				Name: msg.From,
 			}
 
