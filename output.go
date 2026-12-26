@@ -2,42 +2,81 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"math"
+	"strconv"
 	"time"
 )
 
-// функция вывода информации о чате
-func printChatInfo(chat Chat, activity Activity) {
-	fmt.Println("Название:", chat.Name)
-	fmt.Println("Тип:", chat.Type)
-	fmt.Println("ID:", chat.ID)
-	fmt.Println("Количество записей:", len(chat.Messages))
-
-	printMessageDates(activity)
+type textOutput struct {
+	Config
+	w io.Writer
 }
 
-func printMessageDates(activity Activity) {
+func (out textOutput) write(r *report) {
+	user := r.user
+	if user != nil {
+		fmt.Fprintln(out.w, "Участник:", awardUserName(user.ID, r.stats.Users))
+	}
+	if r.full {
+		if user == nil {
+			out.printChatInfo(r.chat, r.activity)
+			out.printStats(r.stats, r.activity, r.behavior)
+		} else {
+			out.printParticipant(user, r.stats, r.activity, r.behavior)
+		}
+	}
+	if r.full || out.Activity {
+		out.printActivity(r.activity)
+	}
+	if r.full || out.Behavior {
+		if user == nil {
+			out.printBehavior(r.behavior)
+		} else if !r.full {
+			fmt.Fprintln(out.w, "\nПоведенческая статистика")
+			out.printParticipantBehavior(user.ID, r.behavior, r.stats.Users)
+		}
+		out.printInteractions(r.interactions, r.stats.Users)
+	}
+	if r.full || out.Awards {
+		out.printAwards(r.awards, r.stats.Users)
+		out.printPairAward(r.pairs, r.stats.Users)
+		out.printAwardRanking(r.awards, r.pairs, r.stats.Users)
+	}
+}
+
+// функция вывода информации о чате
+func (out textOutput) printChatInfo(chat Chat, activity Activity) {
+	fmt.Fprintln(out.w, "Название:", chat.Name)
+	fmt.Fprintln(out.w, "Тип:", chat.Type)
+	fmt.Fprintln(out.w, "ID:", chat.ID)
+	fmt.Fprintln(out.w, "Количество записей:", len(chat.Messages))
+
+	out.printMessageDates(activity)
+}
+
+func (out textOutput) printMessageDates(activity Activity) {
 	if activity.Messages > 0 {
-		fmt.Println("Первое сообщение:",
+		fmt.Fprintln(out.w, "Первое сообщение:",
 			activity.FirstMessage.Format("02.01.2006 15:04:05"))
-		fmt.Println("Последнее сообщение:",
+		fmt.Fprintln(out.w, "Последнее сообщение:",
 			activity.LastMessage.Format("02.01.2006 15:04:05"))
 	}
 }
 
 // функция вывода статистики
-func (c Config) printStats(stats Stats, activity Activity, behavior BehaviorStats) {
-	fmt.Println("\nСтатистика переписки")
-	fmt.Println("Количество отправителей:", len(stats.Users))
+func (out textOutput) printStats(stats Stats, activity Activity, behavior BehaviorStats) {
+	fmt.Fprintln(out.w, "\nСтатистика переписки")
+	fmt.Fprintln(out.w, "Количество отправителей:", len(stats.Users))
 
-	printCounters(stats.Counters)
-	c.printMetaStats(stats.Meta, stats.Messages)
-	c.printTextStats(stats.Text)
-	c.printReactionStats(stats.Reactions, stats.Messages)
+	out.printCounters(stats.Counters)
+	out.printMetaStats(stats.Meta, stats.Messages)
+	out.printTextStats(stats.Text)
+	out.printReactionStats(stats.Reactions, stats.Messages)
 
 	identified := countSentReactions(stats)
 
-	fmt.Printf("\nРеакций с известным автором: %d из %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "\nРеакций с известным автором: %d из %d (%.2f%%)\n",
 		identified,
 		stats.Reactions.Count,
 		percentage(identified, stats.Reactions.Count),
@@ -45,66 +84,66 @@ func (c Config) printStats(stats Stats, activity Activity, behavior BehaviorStat
 
 	// Статистика каждого чатерса по убыванию активности
 	for _, user := range sortedUsers(stats) {
-		fmt.Println("\nУчастник:", user.Name)
-		c.printParticipant(user, stats, activity, behavior)
+		fmt.Fprintln(out.w, "\nУчастник:", user.Name)
+		out.printParticipant(user, stats, activity, behavior)
 	}
 }
 
-func (c Config) printParticipant(user *UserStats, stats Stats, activity Activity, behavior BehaviorStats) {
+func (out textOutput) printParticipant(user *UserStats, stats Stats, activity Activity, behavior BehaviorStats) {
 	// Доля сообщений участника
 	percent := percentage(user.Messages, stats.Messages)
-	fmt.Printf("Активность: %.2f%%\n", percent)
+	fmt.Fprintf(out.w, "Активность: %.2f%%\n", percent)
 
-	printCounters(user.Counters)
-	c.printMetaStats(user.Meta, user.Messages)
-	c.printTextStats(user.Text)
-	c.printParticipantBehavior(user.ID, behavior, stats.Users)
-	c.printReactionStats(user.Reactions, user.Messages)
-	c.printSentReactions(stats.SentReactions[user.ID], stats.Users)
-	printSignature(
+	out.printCounters(user.Counters)
+	out.printMetaStats(user.Meta, user.Messages)
+	out.printTextStats(user.Text)
+	out.printParticipantBehavior(user.ID, behavior, stats.Users)
+	out.printReactionStats(user.Reactions, user.Messages)
+	out.printSentReactions(stats.SentReactions[user.ID], stats.Users)
+	out.printSignature(
 		"Фирменные слова",
-		signatureWords(user.Text, stats.Text, c.Top),
+		signatureWords(user.Text, stats.Text, out.Top),
 	)
 
-	printSignature(
+	out.printSignature(
 		"Фирменные фразы",
-		signaturePhrases(user.Text, stats.Text, c.Top),
+		signaturePhrases(user.Text, stats.Text, out.Top),
 	)
-	if c.User == "" {
-		printStreak("Личный стрик", longestStreak(activity.UserDaily[user.ID]))
+	if out.User == "" {
+		out.printStreak("Личный стрик", longestStreak(activity.UserDaily[user.ID]))
 	}
 }
 
-func (c Config) printParticipantBehavior(id string, behavior BehaviorStats, users map[string]*UserStats) {
+func (out textOutput) printParticipantBehavior(id string, behavior BehaviorStats, users map[string]*UserStats) {
 	user := behavior.Users[id]
 	if user == nil {
-		if c.User != "" {
-			fmt.Println("Нет данных о поведении")
+		if out.User != "" {
+			fmt.Fprintln(out.w, "Нет данных о поведении")
 		}
 		return
 	}
-	printUserBehavior(user, len(behavior.Dialogues))
-	c.printReplyStats(user.Replies, users)
+	out.printUserBehavior(user, len(behavior.Dialogues))
+	out.printReplyStats(user.Replies, users)
 }
 
 // счетчики сообщений и вложений
-func printCounters(c Counters) {
-	fmt.Println("Сообщений:", c.Messages)
-	fmt.Println("Фотографий:", c.Photos)
-	fmt.Println("Стикеров:", c.Stickers)
-	fmt.Println("Видео:", c.Videos)
-	fmt.Println("Кружочков:", c.Circles)
-	fmt.Println("Голосовых:", c.Voice)
-	fmt.Println("Аудиозаписей:", c.Audio)
-	fmt.Println("GIF:", c.Animations)
-	fmt.Println("Документов:", c.Documents)
-	fmt.Println("Прочих вложений:", c.Other)
+func (out textOutput) printCounters(c Counters) {
+	fmt.Fprintln(out.w, "Сообщений:", c.Messages)
+	fmt.Fprintln(out.w, "Фотографий:", c.Photos)
+	fmt.Fprintln(out.w, "Стикеров:", c.Stickers)
+	fmt.Fprintln(out.w, "Видео:", c.Videos)
+	fmt.Fprintln(out.w, "Кружочков:", c.Circles)
+	fmt.Fprintln(out.w, "Голосовых:", c.Voice)
+	fmt.Fprintln(out.w, "Аудиозаписей:", c.Audio)
+	fmt.Fprintln(out.w, "GIF:", c.Animations)
+	fmt.Fprintln(out.w, "Документов:", c.Documents)
+	fmt.Fprintln(out.w, "Прочих вложений:", c.Other)
 
 	// Продолжительность голосовых и кружочков
-	fmt.Println("Длительность голосовых:", formatDuration(c.VoiceSeconds))
-	fmt.Println("Длительность кружочков:", formatDuration(c.CircleSeconds))
+	fmt.Fprintln(out.w, "Длительность голосовых:", formatDuration(c.VoiceSeconds))
+	fmt.Fprintln(out.w, "Длительность кружочков:", formatDuration(c.CircleSeconds))
 	// Переводим байты в мебибайты
-	fmt.Printf("Размер вложений: %.2f МиБ\n", float64(c.Bytes)/(1024*1024))
+	fmt.Fprintf(out.w, "Размер вложений: %.2f МиБ\n", float64(c.Bytes)/(1024*1024))
 }
 
 // преобразуем дату в дд.мм.гггг
@@ -126,30 +165,30 @@ func formatDuration(seconds int) string {
 }
 
 // временная статистикаа
-func (c Config) printActivity(activity Activity) {
-	if c.User == "" {
-		fmt.Println("\nАктивность переписки")
+func (out textOutput) printActivity(activity Activity) {
+	if out.User == "" {
+		fmt.Fprintln(out.w, "\nАктивность переписки")
 	} else {
-		fmt.Println("\nАктивность участника")
-		if c.Activity {
-			fmt.Println("Сообщений с корректной датой:", activity.Messages)
+		fmt.Fprintln(out.w, "\nАктивность участника")
+		if out.Activity {
+			fmt.Fprintln(out.w, "Сообщений с корректной датой:", activity.Messages)
 		}
-		printMessageDates(activity)
+		out.printMessageDates(activity)
 	}
 
 	if len(activity.Daily) == 0 {
-		fmt.Println("Нет сообщений с корректной датой")
+		fmt.Fprintln(out.w, "Нет сообщений с корректной датой")
 		return
 	}
 
 	// Границы переписки
-	fmt.Println("Активных дней:", len(activity.Daily))
+	fmt.Fprintln(out.w, "Активных дней:", len(activity.Daily))
 
 	// Количество сообщений по часам
-	fmt.Println("\nАктивность по часам")
+	fmt.Fprintln(out.w, "\nАктивность по часам")
 
 	for hour, count := range activity.Hourly {
-		fmt.Printf("%02d:00 — %d\n", hour, count)
+		fmt.Fprintf(out.w, "%02d:00 — %d\n", hour, count)
 	}
 
 	days := [7]string{
@@ -162,29 +201,29 @@ func (c Config) printActivity(activity Activity) {
 		"Суббота",
 	}
 
-	fmt.Println("\nАктивность по дням недели")
+	fmt.Fprintln(out.w, "\nАктивность по дням недели")
 
 	// дни недели начиная с понедельника
 	for i := 1; i <= 7; i++ {
 		day := i % 7
-		fmt.Printf("%s — %d\n", days[day], activity.Weekday[day])
+		fmt.Fprintf(out.w, "%s — %d\n", days[day], activity.Weekday[day])
 	}
 
 	// Продолжительность переписки
 	totalDays := calendarDays(activity.FirstMessage, activity.LastMessage)
 	activeDays := len(activity.Daily)
 
-	fmt.Println("\nОбщая активность")
-	fmt.Println("Календарных дней:", totalDays)
-	fmt.Println("Дней молчания:", totalDays-activeDays)
+	fmt.Fprintln(out.w, "\nОбщая активность")
+	fmt.Fprintln(out.w, "Календарных дней:", totalDays)
+	fmt.Fprintln(out.w, "Дней молчания:", totalDays-activeDays)
 
 	avgDaily := int(math.Round(averageMessages(activity.Messages, totalDays)))
 	avgActive := int(math.Round(averageMessages(activity.Messages, activeDays)))
 
-	fmt.Printf("В среднем за день: %d %s\n",
+	fmt.Fprintf(out.w, "В среднем за день: %d %s\n",
 		avgDaily, messageWord(avgDaily))
 
-	fmt.Printf("В среднем за активный день: %d %s\n",
+	fmt.Fprintf(out.w, "В среднем за активный день: %d %s\n",
 		avgActive, messageWord(avgActive))
 
 	// Рекорды активности
@@ -194,24 +233,24 @@ func (c Config) printActivity(activity Activity) {
 	yearly := yearlyActivity(activity.Daily)
 	day, count := busiestPeriod(activity.Daily)
 
-	fmt.Println("\nРекорды активности")
+	fmt.Fprintln(out.w, "\nРекорды активности")
 
-	fmt.Printf("Самый активный час: %02d:00 — %d %s\n",
+	fmt.Fprintf(out.w, "Самый активный час: %02d:00 — %d %s\n",
 		hour, activity.Hourly[hour],
 		messageWord(activity.Hourly[hour]))
 
-	fmt.Printf("Самый активный день недели: %s — %d %s\n",
+	fmt.Fprintf(out.w, "Самый активный день недели: %s — %d %s\n",
 		days[weekday], activity.Weekday[weekday],
 		messageWord(activity.Weekday[weekday]))
 
-	fmt.Printf("Самая активная дата: %s — %d %s\n",
+	fmt.Fprintf(out.w, "Самая активная дата: %s — %d %s\n",
 		formatDate(day), count, messageWord(count))
 
 	// Самый активный месяц
 	bestMonth, monthCount := busiestPeriod(monthly)
 
 	if bestMonth != "" {
-		fmt.Printf("Самый активный месяц: %s.%s — %d %s\n",
+		fmt.Fprintf(out.w, "Самый активный месяц: %s.%s — %d %s\n",
 			bestMonth[5:], bestMonth[:4], monthCount, messageWord(monthCount))
 	}
 
@@ -219,60 +258,60 @@ func (c Config) printActivity(activity Activity) {
 	bestYear, yearCount := busiestPeriod(yearly)
 
 	if bestYear != "" {
-		fmt.Printf("Самый активный год: %s — %d %s\n",
+		fmt.Fprintf(out.w, "Самый активный год: %s — %d %s\n",
 			bestYear, yearCount, messageWord(yearCount))
 	}
 
 	// Стрики общения
-	fmt.Println("\nНепрерывное общение")
-	if c.User == "" {
-		printStreak("Общий стрик", longestStreak(activity.Daily))
-		printStreak("Совместный стрик", sharedStreak(activity, 2))
+	fmt.Fprintln(out.w, "\nНепрерывное общение")
+	if out.User == "" {
+		out.printStreak("Общий стрик", longestStreak(activity.Daily))
+		out.printStreak("Совместный стрик", sharedStreak(activity, 2))
 	} else {
-		printStreak("Личный стрик", longestStreak(activity.Daily))
+		out.printStreak("Личный стрик", longestStreak(activity.Daily))
 	}
 
 	// Самая продолжительная пауза
 	gap := longestGap(activity.Timestamps)
 
 	if gap.Duration > 0 {
-		fmt.Println("\nСамая долгая пауза")
-		fmt.Println("Продолжительность:", formatGap(gap.Duration))
-		fmt.Println("Начало:", gap.Start.Format("02.01.2006 15:04:05"))
-		fmt.Println("Конец:", gap.End.Format("02.01.2006 15:04:05"))
+		fmt.Fprintln(out.w, "\nСамая долгая пауза")
+		fmt.Fprintln(out.w, "Продолжительность:", formatGap(gap.Duration))
+		fmt.Fprintln(out.w, "Начало:", gap.Start.Format("02.01.2006 15:04:05"))
+		fmt.Fprintln(out.w, "Конец:", gap.End.Format("02.01.2006 15:04:05"))
 	}
 
 	// Рекорды активности за различные интервалы
-	fmt.Println("\nПиковая активность")
+	fmt.Fprintln(out.w, "\nПиковая активность")
 
-	printPeak("За минуту", peakActivity(activity.Timestamps, time.Minute))
-	printPeak("За 5 минут", peakActivity(activity.Timestamps, 5*time.Minute))
-	printPeak("За 15 минут", peakActivity(activity.Timestamps, 15*time.Minute))
-	printPeak("За час", peakActivity(activity.Timestamps, time.Hour))
-	printPeak("За сутки", peakActivity(activity.Timestamps, 24*time.Hour))
+	out.printPeak("За минуту", peakActivity(activity.Timestamps, time.Minute))
+	out.printPeak("За 5 минут", peakActivity(activity.Timestamps, 5*time.Minute))
+	out.printPeak("За 15 минут", peakActivity(activity.Timestamps, 15*time.Minute))
+	out.printPeak("За час", peakActivity(activity.Timestamps, time.Hour))
+	out.printPeak("За сутки", peakActivity(activity.Timestamps, 24*time.Hour))
 
 	// Активность по месяцам
-	fmt.Println("\nАктивность по месяцам")
+	fmt.Fprintln(out.w, "\nАктивность по месяцам")
 	for _, month := range sortedPeriods(monthly) {
-		fmt.Printf("%s.%s — %d\n",
+		fmt.Fprintf(out.w, "%s.%s — %d\n",
 			month[5:], month[:4], monthly[month])
 	}
 
 	// Активность по годам
-	fmt.Println("\nАктивность по годам")
+	fmt.Fprintln(out.w, "\nАктивность по годам")
 	for _, year := range sortedPeriods(yearly) {
-		fmt.Printf("%s — %d\n", year, yearly[year])
+		fmt.Fprintf(out.w, "%s — %d\n", year, yearly[year])
 	}
 }
 
 // Выводим продолжительность и границы стрика
-func printStreak(name string, streak Streak) {
+func (out textOutput) printStreak(name string, streak Streak) {
 	if streak.Days == 0 {
-		fmt.Printf("%s: нет\n", name)
+		fmt.Fprintf(out.w, "%s: нет\n", name)
 		return
 	}
 
-	fmt.Printf("%s: %d %s (%s — %s)\n",
+	fmt.Fprintf(out.w, "%s: %d %s (%s — %s)\n",
 		name,
 		streak.Days,
 		dayWord(streak.Days),
@@ -283,13 +322,17 @@ func printStreak(name string, streak Streak) {
 
 // Форматируем продолжительные интервалы времени
 func formatGap(duration time.Duration) string {
+	return formatGapDays(duration, strconv.Itoa)
+}
+
+func formatGapDays(duration time.Duration, digits func(int) string) string {
 	seconds := int(duration.Seconds())
 
 	days := seconds / 86400
 	remaining := seconds % 86400
 
 	if days > 0 {
-		return fmt.Sprintf("%d %s %s", days, dayWord(days),
+		return fmt.Sprintf("%s %s %s", digits(days), dayWord(days),
 			formatDuration(remaining))
 	}
 
@@ -297,15 +340,15 @@ func formatGap(duration time.Duration) string {
 }
 
 // Выводим рекорд активности за интервал
-func printPeak(name string, peak Peak) {
+func (out textOutput) printPeak(name string, peak Peak) {
 	if peak.Count == 0 {
 		return
 	}
 
-	fmt.Printf("%s: %d %s\n", name, peak.Count,
+	fmt.Fprintf(out.w, "%s: %d %s\n", name, peak.Count,
 		messageWord(peak.Count))
 
-	fmt.Printf("  %s — %s\n",
+	fmt.Fprintf(out.w, "  %s — %s\n",
 		peak.Start.Format("02.01.2006 15:04:05"),
 		peak.End.Format("02.01.2006 15:04:05"),
 	)
@@ -337,34 +380,34 @@ func dayWord(n int) string {
 }
 
 // Вывод текстовой статистики
-func (c Config) printTextStats(stats TextStats) {
-	fmt.Println("\nТекстовая статистика")
+func (out textOutput) printTextStats(stats TextStats) {
+	fmt.Fprintln(out.w, "\nТекстовая статистика")
 
 	if stats.Messages == 0 {
-		fmt.Println("Нет текстовых сообщений")
+		fmt.Fprintln(out.w, "Нет текстовых сообщений")
 		return
 	}
 
-	fmt.Println("Текстовых сообщений:", stats.Messages)
-	fmt.Println("Слов:", stats.Words)
-	fmt.Println("Символов:", stats.Characters)
-	fmt.Println("Символов без пробелов:", stats.CharactersNoSpace)
-	fmt.Println("Однословных сообщений:", stats.SingleWord)
+	fmt.Fprintln(out.w, "Текстовых сообщений:", stats.Messages)
+	fmt.Fprintln(out.w, "Слов:", stats.Words)
+	fmt.Fprintln(out.w, "Символов:", stats.Characters)
+	fmt.Fprintln(out.w, "Символов без пробелов:", stats.CharactersNoSpace)
+	fmt.Fprintln(out.w, "Однословных сообщений:", stats.SingleWord)
 
 	avgWords := float64(stats.Words) / float64(stats.Messages)
 	avgChars := float64(stats.Characters) / float64(stats.Messages)
 
-	fmt.Printf("Среднее количество слов: %.2f\n", avgWords)
-	fmt.Printf("Средняя длина сообщения: %.2f\n", avgChars)
-	fmt.Printf("Медианная длина сообщения: %.2f\n",
+	fmt.Fprintf(out.w, "Среднее количество слов: %.2f\n", avgWords)
+	fmt.Fprintf(out.w, "Средняя длина сообщения: %.2f\n", avgChars)
+	fmt.Fprintf(out.w, "Медианная длина сообщения: %.2f\n",
 		median(stats.Lengths))
 
-	fmt.Println("Длина самого длинного сообщения:",
+	fmt.Fprintln(out.w, "Длина самого длинного сообщения:",
 		stats.LongestMessage)
 
 	date, err := parseDate(stats.LongestDate)
 	if err == nil {
-		fmt.Println("Дата отправки:",
+		fmt.Fprintln(out.w, "Дата отправки:",
 			date.Format("02.01.2006 15:04:05"))
 	}
 
@@ -372,49 +415,49 @@ func (c Config) printTextStats(stats TextStats) {
 	unique := len(stats.WordFrequency)
 	singles := countSingles(stats.WordFrequency)
 
-	fmt.Println("\nЛексическая статистика")
-	fmt.Println("Уникальных словоформ:", unique)
-	fmt.Println("Встретились один раз:", singles)
+	fmt.Fprintln(out.w, "\nЛексическая статистика")
+	fmt.Fprintln(out.w, "Уникальных словоформ:", unique)
+	fmt.Fprintln(out.w, "Встретились один раз:", singles)
 
-	fmt.Printf("Лексическое разнообразие: %.2f%%\n",
+	fmt.Fprintf(out.w, "Лексическое разнообразие: %.2f%%\n",
 		percentage(unique, stats.Words))
 
 	filtered := filterWords(stats.WordFrequency)
 
-	printFrequency(fmt.Sprintf("Топ-%d слов без стоп-слов", c.Top),
-		topFrequency(filtered, c.Top))
+	out.printFrequency(fmt.Sprintf("Топ-%d слов без стоп-слов", out.Top),
+		topFrequency(filtered, out.Top))
 
-	printFrequency(fmt.Sprintf("Топ-%d любимых фраз", c.Top),
-		topPhrases(stats.PhraseFrequency, c.Top))
+	out.printFrequency(fmt.Sprintf("Топ-%d любимых фраз", out.Top),
+		topPhrases(stats.PhraseFrequency, out.Top))
 
-	c.printEmojiStats(stats)
-	printStyleStats(stats.Style, stats.Messages)
-	c.printLinkStats(stats.Links, stats.Messages)
+	out.printEmojiStats(stats)
+	out.printStyleStats(stats.Style, stats.Messages)
+	out.printLinkStats(stats.Links, stats.Messages)
 }
 
 // Вывод частотного рейтинга
-func printFrequency(title string, items []Frequency) {
+func (out textOutput) printFrequency(title string, items []Frequency) {
 	if len(items) == 0 {
 		return
 	}
 
-	fmt.Println("\n" + title)
+	fmt.Fprintln(out.w, "\n"+title)
 
 	for i, item := range items {
-		fmt.Printf("%2d. %-20s — %d\n",
+		fmt.Fprintf(out.w, "%2d. %-20s — %d\n",
 			i+1, item.Value, item.Count)
 	}
 }
 
-func printSignature(title string, items []SignaturePhrase) {
+func (out textOutput) printSignature(title string, items []SignaturePhrase) {
 	if len(items) == 0 {
 		return
 	}
 
-	fmt.Println("\n" + title)
+	fmt.Fprintln(out.w, "\n"+title)
 
 	for i, item := range items {
-		fmt.Printf(
+		fmt.Fprintf(out.w,
 			"%2d. %-25s — %d из %d (%.2f%%)\n",
 			i+1,
 			item.Value,
@@ -425,53 +468,53 @@ func printSignature(title string, items []SignaturePhrase) {
 	}
 }
 
-func (c Config) printEmojiStats(stats TextStats) {
+func (out textOutput) printEmojiStats(stats TextStats) {
 	if stats.EmojiCount == 0 {
 		return
 	}
 
-	fmt.Println("\nСтатистика эмодзи")
+	fmt.Fprintln(out.w, "\nСтатистика эмодзи")
 
-	fmt.Printf("Всего эмодзи: %d\n", stats.EmojiCount)
-	fmt.Printf("Уникальных эмодзи: %d\n", len(stats.EmojiFrequency))
-	fmt.Printf("Сообщений с эмодзи: %d\n", stats.EmojiMessages)
+	fmt.Fprintf(out.w, "Всего эмодзи: %d\n", stats.EmojiCount)
+	fmt.Fprintf(out.w, "Уникальных эмодзи: %d\n", len(stats.EmojiFrequency))
+	fmt.Fprintf(out.w, "Сообщений с эмодзи: %d\n", stats.EmojiMessages)
 
-	fmt.Printf("Доля текстовых сообщений с эмодзи: %.2f%%\n",
+	fmt.Fprintf(out.w, "Доля текстовых сообщений с эмодзи: %.2f%%\n",
 		percentage(stats.EmojiMessages, stats.Messages))
 
-	fmt.Println(fmt.Sprintf("\nТоп-%d эмодзи", c.Top))
+	fmt.Fprintf(out.w, "\nТоп-%d эмодзи\n", out.Top)
 
-	for i, item := range topFrequency(stats.EmojiFrequency, c.Top) {
-		fmt.Printf("%2d. %s — %d\n",
+	for i, item := range topFrequency(stats.EmojiFrequency, out.Top) {
+		fmt.Fprintf(out.w, "%2d. %s — %d\n",
 			i+1, item.Value, item.Count)
 	}
 }
 
-func (c Config) printReactionStats(stats ReactionStats, messages int) {
+func (out textOutput) printReactionStats(stats ReactionStats, messages int) {
 	if stats.Count == 0 {
 		return
 	}
 
-	fmt.Println("\nСтатистика реакций")
+	fmt.Fprintln(out.w, "\nСтатистика реакций")
 
-	fmt.Printf("Получено реакций: %d\n", stats.Count)
-	fmt.Printf("Уникальных реакций: %d\n", len(stats.Frequency))
-	fmt.Printf("Сообщений с реакциями: %d\n", stats.Messages)
+	fmt.Fprintf(out.w, "Получено реакций: %d\n", stats.Count)
+	fmt.Fprintf(out.w, "Уникальных реакций: %d\n", len(stats.Frequency))
+	fmt.Fprintf(out.w, "Сообщений с реакциями: %d\n", stats.Messages)
 
-	fmt.Printf("Доля сообщений с реакциями: %.2f%%\n",
+	fmt.Fprintf(out.w, "Доля сообщений с реакциями: %.2f%%\n",
 		percentage(stats.Messages, messages))
 
-	fmt.Printf("Максимум реакций на сообщение: %d\n", stats.Max)
+	fmt.Fprintf(out.w, "Максимум реакций на сообщение: %d\n", stats.Max)
 
-	fmt.Println(fmt.Sprintf("\nТоп-%d реакций", c.Top))
+	fmt.Fprintf(out.w, "\nТоп-%d реакций\n", out.Top)
 
-	for i, item := range topFrequency(stats.Frequency, c.Top) {
-		fmt.Printf("%2d. %s — %d\n",
+	for i, item := range topFrequency(stats.Frequency, out.Top) {
+		fmt.Fprintf(out.w, "%2d. %s — %d\n",
 			i+1, item.Value, item.Count)
 	}
 }
 
-func (c Config) printSentReactions(
+func (out textOutput) printSentReactions(
 	stats *SentReactionStats,
 	users map[string]*UserStats,
 ) {
@@ -479,15 +522,15 @@ func (c Config) printSentReactions(
 		return
 	}
 
-	fmt.Println("\nПоставленные реакции (по данным recent)")
+	fmt.Fprintln(out.w, "\nПоставленные реакции (по данным recent)")
 
-	fmt.Printf("Всего поставлено: %d\n", stats.Count)
-	fmt.Printf("Уникальных реакций: %d\n", len(stats.Frequency))
+	fmt.Fprintf(out.w, "Всего поставлено: %d\n", stats.Count)
+	fmt.Fprintf(out.w, "Уникальных реакций: %d\n", len(stats.Frequency))
 
-	fmt.Println("\nЛюбимые реакции")
+	fmt.Fprintln(out.w, "\nЛюбимые реакции")
 
-	for i, item := range topFrequency(stats.Frequency, c.Top) {
-		fmt.Printf("%2d. %s — %d\n",
+	for i, item := range topFrequency(stats.Frequency, out.Top) {
+		fmt.Fprintf(out.w, "%2d. %s — %d\n",
 			i+1, item.Value, item.Count)
 	}
 
@@ -495,9 +538,9 @@ func (c Config) printSentReactions(
 		return
 	}
 
-	fmt.Println("\nКому чаще всего ставит реакции")
+	fmt.Fprintln(out.w, "\nКому чаще всего ставит реакции")
 
-	for i, item := range topFrequency(stats.Recipients, c.Top) {
+	for i, item := range topFrequency(stats.Recipients, out.Top) {
 		name := item.Value
 
 		if recipient := users[item.Value]; recipient != nil {
@@ -506,167 +549,167 @@ func (c Config) printSentReactions(
 			}
 		}
 
-		fmt.Printf("%2d. %-20s — %d\n",
+		fmt.Fprintf(out.w, "%2d. %-20s — %d\n",
 			i+1, name, item.Count)
 	}
 }
 
 // Выводим статистику стиля общения
-func printStyleStats(stats StyleStats, messages int) {
+func (out textOutput) printStyleStats(stats StyleStats, messages int) {
 	if messages == 0 {
 		return
 	}
 
-	fmt.Println("\nСтиль общения")
+	fmt.Fprintln(out.w, "\nСтиль общения")
 
-	fmt.Printf("Сообщений со смехом: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Сообщений со смехом: %d (%.2f%%)\n",
 		stats.LaughMessages,
 		percentage(stats.LaughMessages, messages))
 
-	fmt.Printf("Сообщений капсом: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Сообщений капсом: %d (%.2f%%)\n",
 		stats.CapsMessages,
 		percentage(stats.CapsMessages, messages))
 
-	fmt.Printf("Сообщений с вопросами: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Сообщений с вопросами: %d (%.2f%%)\n",
 		stats.QuestionMessages,
 		percentage(stats.QuestionMessages, messages))
 
-	fmt.Printf("Сообщений с восклицаниями: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Сообщений с восклицаниями: %d (%.2f%%)\n",
 		stats.ExclamationMessages,
 		percentage(stats.ExclamationMessages, messages))
 
-	fmt.Println()
+	fmt.Fprintln(out.w)
 
-	fmt.Printf("Вопросительных знаков: %d\n", stats.QuestionMarks)
-	fmt.Printf("Восклицательных знаков: %d\n", stats.ExclamationMarks)
-	fmt.Printf("Многоточий: %d\n", stats.Ellipses)
+	fmt.Fprintf(out.w, "Вопросительных знаков: %d\n", stats.QuestionMarks)
+	fmt.Fprintf(out.w, "Восклицательных знаков: %d\n", stats.ExclamationMarks)
+	fmt.Fprintf(out.w, "Многоточий: %d\n", stats.Ellipses)
 }
 
 // Выводим статистику ссылок
-func (c Config) printLinkStats(stats LinkStats, messages int) {
+func (out textOutput) printLinkStats(stats LinkStats, messages int) {
 	if stats.Count == 0 {
 		return
 	}
 
-	fmt.Println("\nСтатистика ссылок")
-	fmt.Println("Всего ссылок:", stats.Count)
-	fmt.Println("Уникальных ссылок:", len(stats.URLs))
-	fmt.Println("Уникальных доменов:", len(stats.Domains))
-	fmt.Println("Сообщений со ссылками:", stats.Messages)
+	fmt.Fprintln(out.w, "\nСтатистика ссылок")
+	fmt.Fprintln(out.w, "Всего ссылок:", stats.Count)
+	fmt.Fprintln(out.w, "Уникальных ссылок:", len(stats.URLs))
+	fmt.Fprintln(out.w, "Уникальных доменов:", len(stats.Domains))
+	fmt.Fprintln(out.w, "Сообщений со ссылками:", stats.Messages)
 
-	fmt.Printf(
+	fmt.Fprintf(out.w,
 		"Доля текстовых сообщений со ссылками: %.2f%%\n",
 		percentage(stats.Messages, messages),
 	)
 
-	printFrequency(
-		fmt.Sprintf("Топ-%d доменов", c.Top),
-		topFrequency(stats.Domains, c.Top),
+	out.printFrequency(
+		fmt.Sprintf("Топ-%d доменов", out.Top),
+		topFrequency(stats.Domains, out.Top),
 	)
 }
 
 // Выводим статистику диалогов
-func printBehavior(stats BehaviorStats) {
-	fmt.Println("\nПоведенческая статистика")
+func (out textOutput) printBehavior(stats BehaviorStats) {
+	fmt.Fprintln(out.w, "\nПоведенческая статистика")
 
 	count := len(stats.Dialogues)
 
 	if count == 0 {
-		fmt.Println("Нет данных")
+		fmt.Fprintln(out.w, "Нет данных")
 		return
 	}
 
-	fmt.Printf("Всего диалогов: %d\n", count)
+	fmt.Fprintf(out.w, "Всего диалогов: %d\n", count)
 
-	fmt.Printf("Порог разделения диалогов: %s\n",
+	fmt.Fprintf(out.w, "Порог разделения диалогов: %s\n",
 		formatDuration(int(dialogueGap.Seconds())))
 
-	fmt.Printf("Диалогов без ответа: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Диалогов без ответа: %d (%.2f%%)\n",
 		stats.Unanswered,
 		percentage(stats.Unanswered, count))
 
-	fmt.Printf("Диалогов с ответом: %d\n",
+	fmt.Fprintf(out.w, "Диалогов с ответом: %d\n",
 		count-stats.Unanswered)
 
-	fmt.Printf("\nСреднее количество сообщений: %.2f\n",
+	fmt.Fprintf(out.w, "\nСреднее количество сообщений: %.2f\n",
 		stats.AverageLength)
 
-	fmt.Printf("Медианное количество сообщений: %.2f\n",
+	fmt.Fprintf(out.w, "Медианное количество сообщений: %.2f\n",
 		stats.MedianLength)
 
-	fmt.Println("Средняя продолжительность:",
+	fmt.Fprintln(out.w, "Средняя продолжительность:",
 		formatDuration(int(stats.AverageDuration.Seconds())))
 
-	fmt.Println("Медианная продолжительность:",
+	fmt.Fprintln(out.w, "Медианная продолжительность:",
 		formatDuration(int(stats.MedianDuration.Seconds())))
 
-	printDialogue("Самый продолжительный диалог", stats.Longest)
-	printDialogue("Самый активный диалог", stats.MostActive)
+	out.printDialogue("Самый продолжительный диалог", stats.Longest)
+	out.printDialogue("Самый активный диалог", stats.MostActive)
 }
 
 // Выводим информацию о конкретном диалоге
-func printDialogue(title string, dialogue Dialogue) {
+func (out textOutput) printDialogue(title string, dialogue Dialogue) {
 	const layout = "02.01.2006 15:04:05"
 
-	fmt.Println("\n" + title)
+	fmt.Fprintln(out.w, "\n"+title)
 
-	fmt.Println("Начало:", dialogue.Start.Local().Format(layout))
-	fmt.Println("Конец:", dialogue.End.Local().Format(layout))
+	fmt.Fprintln(out.w, "Начало:", dialogue.Start.Local().Format(layout))
+	fmt.Fprintln(out.w, "Конец:", dialogue.End.Local().Format(layout))
 
-	fmt.Println("Продолжительность:",
+	fmt.Fprintln(out.w, "Продолжительность:",
 		formatDuration(int(dialogue.Duration().Seconds())))
 
-	fmt.Println("Сообщений:", dialogue.Messages)
+	fmt.Fprintln(out.w, "Сообщений:", dialogue.Messages)
 }
 
 // Инициативность участника
-func printUserBehavior(user *UserBehavior, total int) {
+func (out textOutput) printUserBehavior(user *UserBehavior, total int) {
 	if user == nil {
 		return
 	}
 
-	fmt.Println("\nИнициативность")
+	fmt.Fprintln(out.w, "\nИнициативность")
 
-	fmt.Printf("Начато диалогов: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Начато диалогов: %d (%.2f%%)\n",
 		user.Started,
 		percentage(user.Started, total))
 
-	fmt.Printf("Завершено диалогов: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Завершено диалогов: %d (%.2f%%)\n",
 		user.Finished,
 		percentage(user.Finished, total))
 
-	fmt.Printf("Начато диалогов с ответом: %d\n",
+	fmt.Fprintf(out.w, "Начато диалогов с ответом: %d\n",
 		user.Started-user.Unanswered)
 
-	fmt.Printf("Начато диалогов без ответа: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Начато диалогов без ответа: %d (%.2f%%)\n",
 		user.Unanswered,
 		percentage(user.Unanswered, user.Started))
 
-	printResponseStats(user.Responses)
-	printRunStats(user.Runs)
+	out.printResponseStats(user.Responses)
+	out.printRunStats(user.Runs)
 }
 
 // Выводим статистику скорости ответа
-func printResponseStats(stats ResponseStats) {
+func (out textOutput) printResponseStats(stats ResponseStats) {
 	count := len(stats.Times)
 
 	if count == 0 {
 		return
 	}
 
-	fmt.Println("\nСкорость ответа")
-	fmt.Printf("Количество ответов: %d\n", count)
+	fmt.Fprintln(out.w, "\nСкорость ответа")
+	fmt.Fprintf(out.w, "Количество ответов: %d\n", count)
 
-	fmt.Printf("Среднее время ответа: %s\n",
+	fmt.Fprintf(out.w, "Среднее время ответа: %s\n",
 		formatDuration(int(math.Round(stats.Average))))
 
-	fmt.Printf("Медианное время ответа: %s\n",
+	fmt.Fprintf(out.w, "Медианное время ответа: %s\n",
 		formatDuration(int(math.Round(stats.Median))))
 
-	fmt.Printf("Самый быстрый ответ: %s\n",
+	fmt.Fprintf(out.w, "Самый быстрый ответ: %s\n",
 		formatDuration(stats.Fastest))
 
-	fmt.Printf("Самый медленный ответ: %s\n",
+	fmt.Fprintf(out.w, "Самый медленный ответ: %s\n",
 		formatDuration(stats.Slowest))
 
 	labels := []string{
@@ -678,66 +721,66 @@ func printResponseStats(stats ResponseStats) {
 		"От 30 минут",
 	}
 
-	fmt.Println("\nРаспределение времени ответа")
+	fmt.Fprintln(out.w, "\nРаспределение времени ответа")
 
 	for i, label := range labels {
 		value := stats.Buckets[i]
 
-		fmt.Printf("%-20s — %d (%.2f%%)\n",
+		fmt.Fprintf(out.w, "%-20s — %d (%.2f%%)\n",
 			label, value, percentage(value, count))
 	}
 }
 
 // Статистика серий сообщений
-func printRunStats(stats MessageRunStats) {
+func (out textOutput) printRunStats(stats MessageRunStats) {
 	count := len(stats.Lengths)
 
 	if count == 0 {
 		return
 	}
 
-	fmt.Println("\nСерии сообщений")
+	fmt.Fprintln(out.w, "\nСерии сообщений")
 
-	fmt.Printf("Всего серий: %d\n", count)
-	fmt.Printf("Средняя длина серии: %.2f\n", stats.Average)
-	fmt.Printf("Медианная длина серии: %.2f\n", stats.Median)
+	fmt.Fprintf(out.w, "Всего серий: %d\n", count)
+	fmt.Fprintf(out.w, "Средняя длина серии: %.2f\n", stats.Average)
+	fmt.Fprintf(out.w, "Медианная длина серии: %.2f\n", stats.Median)
 
-	fmt.Printf("Одиночных сообщений: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Одиночных сообщений: %d (%.2f%%)\n",
 		stats.Singles, percentage(stats.Singles, count))
 
-	fmt.Printf("Серий из 5 и более сообщений: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Серий из 5 и более сообщений: %d (%.2f%%)\n",
 		stats.FivePlus, percentage(stats.FivePlus, count))
 
-	fmt.Printf("Максимум сообщений подряд: %d\n",
+	fmt.Fprintf(out.w, "Максимум сообщений подряд: %d\n",
 		stats.Longest)
 
-	fmt.Printf("Начало самой длинной серии: %s\n",
+	fmt.Fprintf(out.w, "Начало самой длинной серии: %s\n",
 		stats.LongestAt.Local().Format("02.01.2006 15:04:05"))
 }
 
 // Выводим статистику явных ответов
-func (c Config) printReplyStats(stats ReplyStats, users map[string]*UserStats) {
+func (out textOutput) printReplyStats(stats ReplyStats, users map[string]*UserStats) {
 	if stats.Sent == 0 && stats.Received == 0 {
 		return
 	}
 
-	fmt.Println("\nОтветы Telegram")
+	fmt.Fprintln(out.w, "\nОтветы Telegram")
 
-	fmt.Printf("Отправлено ответов: %d\n", stats.Sent)
-	fmt.Printf("Получено от других участников: %d\n", stats.Received)
+	fmt.Fprintf(out.w, "Отправлено ответов: %d\n", stats.Sent)
+	fmt.Fprintf(out.w, "Получено от других участников: %d\n", stats.Received)
 
-	fmt.Printf("Ответов самому себе: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Ответов самому себе: %d (%.2f%%)\n",
 		stats.Self,
 		percentage(stats.Self, stats.Sent))
 
-	fmt.Printf("Исходное сообщение не найдено: %d\n",
+	fmt.Fprintf(out.w, "Исходное сообщение не найдено: %d\n",
 		stats.Missing)
 
 	if len(stats.Times.Times) > 0 {
-		fmt.Printf("Среднее время ответа: %s\n",
+		fmt.Fprintf(out.w, "Среднее время ответа: %s\n",
 			formatDuration(int(math.Round(stats.Times.Average))))
 
-		fmt.Printf("Медианное время ответа: %s\n",
+		fmt.Fprintf(out.w, "Медианное время ответа: %s\n",
 			formatDuration(int(math.Round(stats.Times.Median))))
 	}
 
@@ -745,67 +788,67 @@ func (c Config) printReplyStats(stats ReplyStats, users map[string]*UserStats) {
 		return
 	}
 
-	fmt.Println("\nКому чаще отвечает")
+	fmt.Fprintln(out.w, "\nКому чаще отвечает")
 
-	for i, item := range topFrequency(stats.Recipients, c.Top) {
+	for i, item := range topFrequency(stats.Recipients, out.Top) {
 		name := item.Value
 
 		if user := users[item.Value]; user != nil && user.Name != "" {
 			name = user.Name
 		}
 
-		fmt.Printf("%2d. %-24s — %d\n", i+1, name, item.Count)
+		fmt.Fprintf(out.w, "%2d. %-24s — %d\n", i+1, name, item.Count)
 	}
 }
 
 // Статистика редактирований, пересылок и ботов
-func (c Config) printMetaStats(stats MessageMetaStats, total int) {
+func (out textOutput) printMetaStats(stats MessageMetaStats, total int) {
 	if total == 0 {
 		return
 	}
 
-	fmt.Println("\nДополнительная статистика сообщений")
+	fmt.Fprintln(out.w, "\nДополнительная статистика сообщений")
 
-	fmt.Printf("С отметкой редактирования: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "С отметкой редактирования: %d (%.2f%%)\n",
 		stats.Edited, percentage(stats.Edited, total))
 
-	fmt.Printf("Пересланных сообщений: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Пересланных сообщений: %d (%.2f%%)\n",
 		stats.Forwarded, percentage(stats.Forwarded, total))
 
-	fmt.Printf("Уникальных источников пересылок: %d\n",
+	fmt.Fprintf(out.w, "Уникальных источников пересылок: %d\n",
 		len(stats.Sources))
 
-	fmt.Printf("Сообщений через ботов: %d (%.2f%%)\n",
+	fmt.Fprintf(out.w, "Сообщений через ботов: %d (%.2f%%)\n",
 		stats.ViaBot, percentage(stats.ViaBot, total))
 
-	fmt.Printf("Уникальных ботов: %d\n", len(stats.Bots))
+	fmt.Fprintf(out.w, "Уникальных ботов: %d\n", len(stats.Bots))
 
 	if len(stats.Sources) > 0 {
-		fmt.Println(fmt.Sprintf("\nТоп-%d источников пересылок", c.Top))
+		fmt.Fprintf(out.w, "\nТоп-%d источников пересылок\n", out.Top)
 
-		for i, item := range topFrequency(stats.Sources, c.Top) {
-			fmt.Printf("%2d. %-30s — %d\n",
+		for i, item := range topFrequency(stats.Sources, out.Top) {
+			fmt.Fprintf(out.w, "%2d. %-30s — %d\n",
 				i+1, item.Value, item.Count)
 		}
 	}
 
 	if len(stats.Bots) > 0 {
-		fmt.Println(fmt.Sprintf("\nТоп-%d ботов", c.Top))
+		fmt.Fprintf(out.w, "\nТоп-%d ботов\n", out.Top)
 
-		for i, item := range topFrequency(stats.Bots, c.Top) {
-			fmt.Printf("%2d. %-30s — %d\n",
+		for i, item := range topFrequency(stats.Bots, out.Top) {
+			fmt.Fprintf(out.w, "%2d. %-30s — %d\n",
 				i+1, item.Value, item.Count)
 		}
 	}
 }
 
 // Выводим рейтинг пар участников
-func (c Config) printInteractions(items []Interaction, users map[string]*UserStats) {
+func (out textOutput) printInteractions(items []Interaction, users map[string]*UserStats) {
 	if len(items) == 0 {
 		return
 	}
 
-	fmt.Println("\nВзаимодействия между участниками")
+	fmt.Fprintln(out.w, "\nВзаимодействия между участниками")
 
 	name := func(id string) string {
 		if user := users[id]; user != nil && user.Name != "" {
@@ -815,55 +858,49 @@ func (c Config) printInteractions(items []Interaction, users map[string]*UserSta
 		return id
 	}
 
-	totalReplies := 0
-	totalReactions := 0
+	totalReplies, totalReactions := interactionTotals(items)
 
-	for _, item := range items {
-		totalReplies += item.Replies
-		totalReactions += item.Reactions
-	}
-
-	fmt.Printf("Уникальных пар: %d\n", len(items))
-	fmt.Printf("Всего взаимодействий: %d\n",
+	fmt.Fprintf(out.w, "Уникальных пар: %d\n", len(items))
+	fmt.Fprintf(out.w, "Всего взаимодействий: %d\n",
 		totalReplies+totalReactions)
 
-	fmt.Printf("Взаимных ответов между участниками: %d\n",
+	fmt.Fprintf(out.w, "Взаимных ответов между участниками: %d\n",
 		totalReplies)
 
-	fmt.Printf("Реакций между участниками: %d\n",
+	fmt.Fprintf(out.w, "Реакций между участниками: %d\n",
 		totalReactions)
 
-	fmt.Println(fmt.Sprintf("\nТоп-%d пар участников", c.Top))
+	fmt.Fprintf(out.w, "\nТоп-%d пар участников\n", out.Top)
 
-	for i, item := range items[:min(c.Top, len(items))] {
-		fmt.Printf("\n%d. %s ↔ %s\n",
+	for i, item := range items[:min(out.Top, len(items))] {
+		fmt.Fprintf(out.w, "\n%d. %s ↔ %s\n",
 			i+1,
 			name(item.Pair.First),
 			name(item.Pair.Second))
 
-		fmt.Printf("   Всего взаимодействий: %d\n", item.Total())
-		fmt.Printf("   Ответов: %d\n", item.Replies)
-		fmt.Printf("   Реакций: %d\n", item.Reactions)
+		fmt.Fprintf(out.w, "   Всего взаимодействий: %d\n", item.Total())
+		fmt.Fprintf(out.w, "   Ответов: %d\n", item.Replies)
+		fmt.Fprintf(out.w, "   Реакций: %d\n", item.Reactions)
 	}
 }
 
 // Выводим номинации участников
-func printAwards(awards []Award, users map[string]*UserStats) {
+func (out textOutput) printAwards(awards []Award, users map[string]*UserStats) {
 	if len(awards) == 0 {
 		return
 	}
 
-	fmt.Println("\nНоминации")
+	fmt.Fprintln(out.w, "\nНоминации")
 
 	for _, award := range awards {
-		fmt.Printf("\n%s\n", award.Title)
+		fmt.Fprintf(out.w, "\n%s\n", award.Title)
 
 		value := formatAwardValue(award)
 
 		for _, id := range award.Winners {
 			name := awardUserName(id, users)
 
-			fmt.Printf("   %s — %s\n", name, value)
+			fmt.Fprintf(out.w, "   %s — %s\n", name, value)
 		}
 	}
 }
@@ -878,18 +915,18 @@ func awardUserName(id string, users map[string]*UserStats) string {
 }
 
 // Парная номинация
-func printPairAward(pairs []Interaction, users map[string]*UserStats) {
+func (out textOutput) printPairAward(pairs []Interaction, users map[string]*UserStats) {
 	if len(pairs) == 0 {
 		return
 	}
 
-	fmt.Println("\n🤝 Неразлучные")
+	fmt.Fprintln(out.w, "\n🤝 Неразлучные")
 
 	for _, item := range pairs {
 		first := awardUserName(item.Pair.First, users)
 		second := awardUserName(item.Pair.Second, users)
 
-		fmt.Printf("   %s и %s — %d %s\n",
+		fmt.Fprintf(out.w, "   %s и %s — %d %s\n",
 			first,
 			second,
 			item.Total(),
@@ -901,7 +938,7 @@ func printPairAward(pairs []Interaction, users map[string]*UserStats) {
 }
 
 // Итоговый рейтинг участников
-func (c Config) printAwardRanking(
+func (out textOutput) printAwardRanking(
 	awards []Award,
 	pairs []Interaction,
 	users map[string]*UserStats,
@@ -912,8 +949,8 @@ func (c Config) printAwardRanking(
 		count++
 	}
 
-	if c.User != "" {
-		fmt.Println("\nВыиграно номинаций:", count)
+	if out.User != "" {
+		fmt.Fprintln(out.w, "\nВыиграно номинаций:", count)
 		return
 	}
 
@@ -922,14 +959,14 @@ func (c Config) printAwardRanking(
 		return
 	}
 
-	fmt.Printf("\nВсего номинаций: %d\n", count)
-	fmt.Println("\n🏆 Рейтинг по количеству наград")
+	fmt.Fprintf(out.w, "\nВсего номинаций: %d\n", count)
+	fmt.Fprintln(out.w, "\n🏆 Рейтинг по количеству наград")
 
 	medals := []string{"🥇", "🥈", "🥉"}
 
 	place := 0
 
-	for i, item := range ranking[:min(c.Top, len(ranking))] {
+	for i, item := range ranking[:min(out.Top, len(ranking))] {
 		if i == 0 || item.Count != ranking[i-1].Count {
 			place = i + 1
 		}
@@ -942,7 +979,7 @@ func (c Config) printAwardRanking(
 
 		name := awardUserName(item.Value, users)
 
-		fmt.Printf("%s %s — %d %s\n",
+		fmt.Fprintf(out.w, "%s %s — %d %s\n",
 			label,
 			name,
 			item.Count,

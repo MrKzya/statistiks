@@ -8,15 +8,17 @@ import (
 	"strings"
 )
 
-const version = "0.6.0"
+const version = "0.7.0"
 
 // Настройки запуска программы
 type Config struct {
-	Input string
-	From  string
-	To    string
-	User  string
-	Top   int
+	Input  string
+	Format string
+	Output string
+	From   string
+	To     string
+	User   string
+	Top    int
 
 	Awards   bool
 	Activity bool
@@ -34,6 +36,9 @@ func parseFlags(args []string) (Config, error) {
 
 	flags.StringVar(&config.Input, "input", "data/result.json",
 		"Путь к JSON-файлу переписки")
+
+	flags.StringVar(&config.Format, "format", "text", "Формат отчёта: text или md")
+	flags.StringVar(&config.Output, "output", "", "Путь к отчёту (по умолчанию stdout)")
 
 	flags.StringVar(&config.From, "from", "",
 		"Начальная дата (ДД.ММ.ГГГГ)")
@@ -70,6 +75,10 @@ func parseFlags(args []string) (Config, error) {
 
 	if flags.NArg() != 0 {
 		return Config{}, fmt.Errorf("неизвестный аргумент: %s", flags.Arg(0))
+	}
+
+	if config.Format != "text" && config.Format != "md" {
+		return Config{}, fmt.Errorf("неизвестный формат %q, ожидается text или md", config.Format)
 	}
 
 	if config.Top < 1 {

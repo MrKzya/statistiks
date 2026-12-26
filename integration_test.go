@@ -414,12 +414,12 @@ func TestIntegrationHelpAndVersion(t *testing.T) {
 		t.Run(flag, func(t *testing.T) {
 			out := runCLI(t, "", 0, "-input", "missing.json", flag)
 			if flag == "-version" {
-				if out != "statistiks 0.6.0\n" {
+				if out != "statistiks 0.7.0\n" {
 					t.Error(out)
 				}
 				return
 			}
-			for _, name := range []string{"-input", "-user", "-top", "-from", "-to", "-activity", "-behavior", "-awards", "-version"} {
+			for _, name := range []string{"-format", "-output", "-input", "-user", "-top", "-from", "-to", "-activity", "-behavior", "-awards", "-version"} {
 				if !strings.Contains(out, name) {
 					t.Errorf("В справке нет %s", name)
 				}

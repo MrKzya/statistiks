@@ -13,8 +13,9 @@ func TestParseFlagsDefault(t *testing.T) {
 	}
 
 	expected := Config{
-		Input: "data/result.json",
-		Top:   10,
+		Format: "text",
+		Input:  "data/result.json",
+		Top:    10,
 	}
 
 	if config != expected {
@@ -26,6 +27,8 @@ func TestParseFlagsDefault(t *testing.T) {
 func TestParseFlagsCustom(t *testing.T) {
 	args := []string{
 		"-input", "chat.json",
+		"-format", "md",
+		"-output", "report.md",
 		"-from", "01.01.2026",
 		"-to", "31.12.2026",
 		"-user", "Мишаня",
@@ -43,6 +46,8 @@ func TestParseFlagsCustom(t *testing.T) {
 
 	expected := Config{
 		Input:    "chat.json",
+		Format:   "md",
+		Output:   "report.md",
 		From:     "01.01.2026",
 		To:       "31.12.2026",
 		User:     "Мишаня",
