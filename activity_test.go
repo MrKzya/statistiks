@@ -331,3 +331,23 @@ func TestInvalidPeakWindow(t *testing.T) {
 		t.Error("Нулевое окно должно возвращать 0")
 	}
 }
+
+func TestEmptyMaxIndex(t *testing.T) {
+	if maxIndex(nil) != -1 {
+		t.Error("Для пустого слайса ожидался индекс -1")
+	}
+}
+
+func TestInvalidStreakDate(t *testing.T) {
+	daily := map[string]int{
+		"2026-01-01": 10,
+		"2026-01-02": 20,
+		"invalid":    30,
+	}
+
+	streak := longestStreak(daily)
+
+	if streak.Days != 2 {
+		t.Errorf("Получен стрик %d, ожидалось 2", streak.Days)
+	}
+}

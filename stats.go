@@ -87,7 +87,13 @@ func sortedUsers(stats Stats) []*UserStats {
 
 	// Сортировка по убыванию сообщений
 	slices.SortFunc(users, func(a, b *UserStats) int {
-		return cmp.Compare(b.Messages, a.Messages)
+		// Сортировка по количеству сообщений
+		if a.Messages != b.Messages {
+			return cmp.Compare(b.Messages, a.Messages)
+		}
+
+		// При равенстве сортируем по ID
+		return cmp.Compare(a.ID, b.ID)
 	})
 
 	return users

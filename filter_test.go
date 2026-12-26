@@ -4,28 +4,48 @@ import "testing"
 
 func TestFilterByDate(t *testing.T) {
 	chat := Chat{
+		Name: "Test Chat",
 		Messages: []Message{
 			{Date: "2025-12-31T23:59:59"},
 			{Date: "2026-01-01T00:00:00"},
 			{Date: "2026-06-15T12:00:00"},
 			{Date: "2026-12-31T23:59:59"},
 			{Date: "2027-01-01T00:00:00"},
+			{Date: "invalid"},
 		},
 	}
 
 	filtered, err := filterByDate(chat, "01.01.2026", "31.12.2026")
-
 	if err != nil {
 		t.Fatal(err)
 	}
 
 	if len(filtered.Messages) != 3 {
-		t.Errorf("Получено %d сообщений, ожидалось 3",
+		t.Fatalf("Получено %d сообщений, ожидалось 3",
 			len(filtered.Messages))
 	}
 
+	// Проверяем конкретные сообщения
+	expected := []string{
+		"2026-01-01T00:00:00",
+		"2026-06-15T12:00:00",
+		"2026-12-31T23:59:59",
+	}
+
+	for i, msg := range filtered.Messages {
+		if msg.Date != expected[i] {
+			t.Errorf("Получена дата %s, ожидалась %s",
+				msg.Date, expected[i])
+		}
+	}
+
+	// Проверяем сохранность метаданных
+	if filtered.Name != chat.Name {
+		t.Error("Потеряно название чата")
+	}
+
 	// Проверяем сохранность исходного чата
-	if len(chat.Messages) != 5 {
+	if len(chat.Messages) != 6 {
 		t.Error("Исходный чат был изменен")
 	}
 }

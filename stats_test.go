@@ -120,3 +120,25 @@ func TestSortedUsers(t *testing.T) {
 		t.Error("Неверный порядок сортировки")
 	}
 }
+
+func TestSortedUsersEqualMessages(t *testing.T) {
+	stats := Stats{
+		Users: map[string]*UserStats{
+			"user2": {ID: "user2", Name: "Bob"},
+			"user1": {ID: "user1", Name: "Alice"},
+		},
+	}
+
+	stats.Users["user1"].Messages = 100
+	stats.Users["user2"].Messages = 100
+
+	users := sortedUsers(stats)
+
+	if len(users) != 2 {
+		t.Fatal("Ожидалось два участника")
+	}
+
+	if users[0].ID != "user1" {
+		t.Error("Неверная сортировка при равном количестве сообщений")
+	}
+}
