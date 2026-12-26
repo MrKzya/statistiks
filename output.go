@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -126,27 +127,50 @@ func printActivity(activity Activity) {
 	fmt.Println("Календарных дней:", totalDays)
 	fmt.Println("Дней молчания:", totalDays-activeDays)
 
-	fmt.Printf("В среднем за день: %.0f сообщений\n",
-    	averageMessages(activity.Messages, totalDays))
+	avgDaily := int(math.Round(averageMessages(activity.Messages, totalDays)))
+	avgActive := int(math.Round(averageMessages(activity.Messages, activeDays)))
 
-	fmt.Printf("В среднем за активный день: %.0f сообщений\n",
-    	averageMessages(activity.Messages, activeDays))
+	fmt.Printf("В среднем за день: %d %s\n",
+		avgDaily, messageWord(avgDaily))
+
+	fmt.Printf("В среднем за активный день: %d %s\n",
+		avgActive, messageWord(avgActive))
 
 	// Рекорды активности
 	hour := maxIndex(activity.Hourly[:])
 	weekday := maxIndex(activity.Weekday[:])
-	day, count := busiestDay(activity.Daily)
+	monthly := monthlyActivity(activity.Daily)
+	yearly := yearlyActivity(activity.Daily)
+	day, count := busiestPeriod(activity.Daily)
 
 	fmt.Println("\nРекорды активности")
 
-	fmt.Printf("Самый активный час: %02d:00 — %d сообщений\n",
-		hour, activity.Hourly[hour])
+	fmt.Printf("Самый активный час: %02d:00 — %d %s\n",
+		hour, activity.Hourly[hour],
+		messageWord(activity.Hourly[hour]))
 
-	fmt.Printf("Самый активный день недели: %s — %d сообщений\n",
-		days[weekday], activity.Weekday[weekday])
+	fmt.Printf("Самый активный день недели: %s — %d %s\n",
+		days[weekday], activity.Weekday[weekday],
+		messageWord(activity.Weekday[weekday]))
 
-	fmt.Printf("Самая активная дата: %s — %d сообщений\n",
-		formatDate(day), count)
+	fmt.Printf("Самая активная дата: %s — %d %s\n",
+		formatDate(day), count, messageWord(count))
+
+	// Самый активный месяц
+	bestMonth, monthCount := busiestPeriod(monthly)
+
+	if bestMonth != "" {
+		fmt.Printf("Самый активный месяц: %s.%s — %d %s\n",
+			bestMonth[5:], bestMonth[:4], monthCount, messageWord(monthCount))
+	}
+
+	// Самый активный год
+	bestYear, yearCount := busiestPeriod(yearly)
+
+	if bestYear != "" {
+		fmt.Printf("Самый активный год: %s — %d %s\n",
+			bestYear, yearCount, messageWord(yearCount))
+	}
 
 	// Стрики общения
 	fmt.Println("\nНепрерывное общение")
@@ -172,6 +196,18 @@ func printActivity(activity Activity) {
 	printPeak("За час", peakActivity(activity.Timestamps, time.Hour))
 	printPeak("За сутки", peakActivity(activity.Timestamps, 24*time.Hour))
 
+	// Активность по месяцам
+	fmt.Println("\nАктивность по месяцам")
+	for _, month := range sortedPeriods(monthly) {
+		fmt.Printf("%s.%s — %d\n",
+			month[5:], month[:4], monthly[month])
+	}
+
+	// Активность по годам
+	fmt.Println("\nАктивность по годам")
+	for _, year := range sortedPeriods(yearly) {
+		fmt.Printf("%s — %d\n", year, yearly[year])
+	}
 }
 
 // Выводим продолжительность и границы стрика
@@ -181,9 +217,10 @@ func printStreak(name string, streak Streak) {
 		return
 	}
 
-	fmt.Printf("%s: %d дн. (%s — %s)\n",
+	fmt.Printf("%s: %d %s (%s — %s)\n",
 		name,
 		streak.Days,
+		dayWord(streak.Days),
 		streak.Start.Format("02.01.2006"),
 		streak.End.Format("02.01.2006"),
 	)
@@ -197,7 +234,8 @@ func formatGap(duration time.Duration) string {
 	remaining := seconds % 86400
 
 	if days > 0 {
-		return fmt.Sprintf("%d дн. %s", days, formatDuration(remaining))
+		return fmt.Sprintf("%d %s %s", days, dayWord(days),
+			formatDuration(remaining))
 	}
 
 	return formatDuration(remaining)
@@ -209,10 +247,36 @@ func printPeak(name string, peak Peak) {
 		return
 	}
 
-	fmt.Printf("%s: %d сообщений\n", name, peak.Count)
+	fmt.Printf("%s: %d %s\n", name, peak.Count,
+		messageWord(peak.Count))
 
 	fmt.Printf("  %s — %s\n",
 		peak.Start.Format("02.01.2006 15:04:05"),
 		peak.End.Format("02.01.2006 15:04:05"),
 	)
+}
+
+// Выбор правильной формы слова
+func plural(n int, one, few, many string) string {
+	if n%100 >= 11 && n%100 <= 14 {
+		return many
+	}
+
+	switch n % 10 {
+	case 1:
+		return one
+	case 2, 3, 4:
+		return few
+	default:
+		return many
+	}
+}
+
+// правильыне склонения
+func messageWord(n int) string {
+	return plural(n, "сообщение", "сообщения", "сообщений")
+}
+
+func dayWord(n int) string {
+	return plural(n, "день", "дня", "дней")
 }

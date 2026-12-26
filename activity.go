@@ -103,19 +103,19 @@ func maxIndex(values []int) int {
 	return index
 }
 
-// Ищем дату с максимальным количеством сообщений
-func busiestDay(daily map[string]int) (string, int) {
-	var day string
+// Поиск самого активного периода
+func busiestPeriod(periods map[string]int) (string, int) {
+	var bestPeriod string
 	var maxCount int
 
-	for date, count := range daily {
-		if count > maxCount || (count == maxCount && date < day) {
-			day = date
+	for period, count := range periods {
+		if count > maxCount || (count == maxCount && period < bestPeriod) {
+			bestPeriod = period
 			maxCount = count
 		}
 	}
 
-	return day, maxCount
+	return bestPeriod, maxCount
 }
 
 // Количество календарных дней с учетом первого и последнего
@@ -245,4 +245,41 @@ func peakActivity(timestamps []time.Time, window time.Duration) Peak {
 	}
 
 	return best
+}
+
+// Активность по месяцам
+func monthlyActivity(daily map[string]int) map[string]int {
+	monthly := make(map[string]int)
+
+	for date, count := range daily {
+		month := date[:7]
+		monthly[month] += count
+	}
+
+	return monthly
+}
+
+// Активность по годам
+func yearlyActivity(daily map[string]int) map[string]int {
+	yearly := make(map[string]int)
+
+	for date, count := range daily {
+		year := date[:4]
+		yearly[year] += count
+	}
+
+	return yearly
+}
+
+// Сортировка периодов по возрастанию
+func sortedPeriods(periods map[string]int) []string {
+	keys := make([]string, 0, len(periods))
+
+	for period := range periods {
+		keys = append(keys, period)
+	}
+
+	slices.Sort(keys)
+
+	return keys
 }
