@@ -41,3 +41,82 @@ func TestCalculateStats(t *testing.T) {
 		t.Error("Неверная статистика первого участника")
 	}
 }
+
+// проверка подсчета вложений
+func TestMedia(t *testing.T) {
+	var c Counters
+
+	// текстовые сообщения
+	messages := []Message{
+		{Photo: "photo.jpg", PhotoFileSize: 100},
+		{MediaType: "sticker", FileSize: 200},
+		{MediaType: "video_file"},
+		{MediaType: "video_message", Duration: 15},
+		{MediaType: "voice_message", Duration: 10},
+		{MediaType: "voice_message", Duration: 25},
+		{MediaType: "audio_file"},
+		{MediaType: "animation"},
+		{File: "test.pdf"},
+	}
+
+	for _, msg := range messages {
+		c.add(msg)
+	}
+
+	// Ожидаемые результаты
+	expected := Counters{
+		Messages:      9,
+		Photos:        1,
+		Stickers:      1,
+		Videos:        1,
+		Circles:       1,
+		Voice:         2,
+		Audio:         1,
+		Animations:    1,
+		Documents:     1,
+		VoiceSeconds:  35,
+		CircleSeconds: 15,
+		Bytes:         300,
+	}
+
+	// Сравнение результаты с ожидаемыми
+	if c != expected {
+		t.Errorf("Получено: %+v\nОжидалось: %+v", c, expected)
+	}
+}
+
+// Проверка вычислений процентов
+func TestPercentage(t *testing.T) {
+	if percentage(25, 100) != 25 {
+		t.Error("Неверный расчет процентов")
+	}
+	if percentage(1, 8) != 12.5 {
+		t.Error("Неверный расчет дробного процента")
+	}
+	if percentage(0, 0) != 0 {
+		t.Error("Ошибка при нулевом количестве сообщений")
+	}
+}
+
+// Проверка сортировки по количеству сообщений
+func TestSortedUsers(t *testing.T) {
+	stats := Stats{
+		Users: map[string]*UserStats{
+			"user1": {Counters: Counters{Messages: 10}},
+			"user2": {Counters: Counters{Messages: 50}},
+			"user3": {Counters: Counters{Messages: 25}},
+		},
+	}
+
+	users := sortedUsers(stats)
+
+	if len(users) != 3 {
+		t.Fatal("Неверное количество участников")
+	}
+
+	if users[0].Messages != 50 ||
+		users[1].Messages != 25 ||
+		users[2].Messages != 10 {
+		t.Error("Неверный порядок сортировки")
+	}
+}

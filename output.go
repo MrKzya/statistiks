@@ -20,16 +20,20 @@ func printChatInfo(chat Chat) {
 	}
 }
 
-// функция вывода сттистики
+// функция вывода статистики
 func printStats(stats Stats) {
 	fmt.Println("\nСтатистика переписки")
 	fmt.Println("Количество отправителей:", len(stats.Users))
 
 	printCounters(stats.Counters)
 
-	// статистика каждого чатерса
-	for _, user := range stats.Users {
+	// статистика каждого чатерса по убыванию активности
+	for _, user := range sortedUsers(stats) {
 		fmt.Println("\nУчастник:", user.Name)
+
+		// Доля сообщений участника
+		percent := percentage(user.Messages, stats.Messages)
+		fmt.Printf("Активность: %.2f%%\n", percent)
 		printCounters(user.Counters)
 	}
 }
@@ -47,10 +51,17 @@ func printCounters(c Counters) {
 	fmt.Println("Документов:", c.Documents)
 	fmt.Println("Прочих вложений:", c.Other)
 
-	// Продолжительность в секундах
-	fmt.Println("Длительность голосовых:", c.VoiceSeconds)
-	fmt.Println("Длительность кружочков:", c.CircleSeconds)
-
+	// Продолжительность голосовых и кружочков
+	fmt.Println("Длительность голосовых:", formatDuration(c.VoiceSeconds))
+	fmt.Println("Длительность кружочков:", formatDuration(c.CircleSeconds))
 	// Переводим байты в мебибайты
 	fmt.Printf("Размер вложений: %.2f МиБ\n", float64(c.Bytes)/(1024*1024))
+}
+
+func formatDuration(seconds int) string {
+	hours := seconds / 3600
+	minutes := seconds % 3600 / 60
+	seconds = seconds % 60
+
+	return fmt.Sprintf("%02d:%02d:%02d", hours, minutes, seconds)
 }

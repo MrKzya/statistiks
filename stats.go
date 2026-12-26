@@ -1,5 +1,10 @@
 package main
 
+import (
+	"cmp"
+	"slices"
+)
+
 // обновление счетчиков на основе одного сообщения
 func (c *Counters) add(msg Message) {
 	c.Messages++
@@ -67,4 +72,31 @@ func calculateStats(chat Chat) Stats {
 	}
 
 	return stats
+}
+
+// сортировка участников по кол-ву сообщений
+func sortedUsers(stats Stats) []*UserStats {
+	// пустой срез с запасом под всех участников
+	users := make([]*UserStats, 0, len(stats.Users))
+
+	// Из словаря в срез
+	for _, user := range stats.Users {
+		users = append(users, user)
+	}
+
+	// Сортировка по убыванию сообщений
+	slices.SortFunc(users, func(a, b *UserStats) int {
+		return cmp.Compare(b.Messages, a.Messages)
+	})
+
+	return users
+}
+
+// Процент от общего количества
+func percentage(value, total int) float64 {
+	if total == 0 {
+		return 0
+	}
+
+	return float64(value) / float64(total) * 100
 }
