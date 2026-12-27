@@ -183,7 +183,7 @@ func (out textOutput) printEmojiStats(stats analytics.TextStats) {
 	}
 	fmt.Fprintf(out.w, "\nТоп-%d эмодзи\n", out.Top)
 
-	for i, item := range analytics.TopFrequency(stats.EmojiFrequency, out.Top) {
+	for i, item := range report.EmojiRanking(stats.EmojiFrequency, out.Top) {
 		fmt.Fprintf(out.w, "%2d. %s — %d\n",
 			i+1, item.Value, item.Count)
 	}
@@ -210,7 +210,7 @@ func (out textOutput) printReactionStats(stats analytics.ReactionStats, messages
 	}
 	fmt.Fprintf(out.w, "\nТоп-%d реакций\n", out.Top)
 
-	for i, item := range analytics.TopFrequency(stats.Frequency, out.Top) {
+	for i, item := range report.EmojiRanking(stats.Frequency, out.Top) {
 		fmt.Fprintf(out.w, "%2d. %s — %d\n",
 			i+1, item.Value, item.Count)
 	}
@@ -232,7 +232,7 @@ func (out textOutput) printSentReactions(
 	if out.Allows(report.Reaction) {
 		fmt.Fprintln(out.w, "\nЛюбимые реакции")
 
-		for i, item := range analytics.TopFrequency(stats.Frequency, out.Top) {
+		for i, item := range report.EmojiRanking(stats.Frequency, out.Top) {
 			fmt.Fprintf(out.w, "%2d. %s — %d\n",
 				i+1, item.Value, item.Count)
 		}

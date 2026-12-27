@@ -68,7 +68,7 @@ func (m *markdown) reactions(u *analytics.UserStats, c analytics.Counters, react
 		m.row("Реакций с известным автором", number(n)+" из "+number(reactions.Count)+" ("+percent(n, reactions.Count)+")")
 	}
 	if m.Options.Allows(report.Reaction) {
-		m.ranking("Полученные реакции", analytics.TopFrequency(reactions.Frequency, m.Options.Top), false)
+		m.ranking("Полученные реакции", report.EmojiRanking(reactions.Frequency, m.Options.Top), false)
 	}
 	if u != nil {
 		sent := m.Stats.SentReactions[u.ID]
@@ -78,7 +78,7 @@ func (m *markdown) reactions(u *analytics.UserStats, c analytics.Counters, react
 			m.row("Всего поставлено", sent.Count)
 			m.row("Уникальных реакций", len(sent.Frequency))
 			if m.Options.Allows(report.Reaction) {
-				m.ranking("Любимые реакции", analytics.TopFrequency(sent.Frequency, m.Options.Top), false)
+				m.ranking("Любимые реакции", report.EmojiRanking(sent.Frequency, m.Options.Top), false)
 			}
 			m.ranking("Кому чаще всего ставит реакции", m.Recipients(sent.Recipients), true)
 		}
@@ -149,7 +149,7 @@ func (m *markdown) emoji(t analytics.TextStats) {
 	m.row("Уникальных эмодзи", len(t.EmojiFrequency))
 	m.row("Сообщений с эмодзи", withShare(t.EmojiMessages, t.Messages))
 	if m.Options.Allows(report.Emoji) {
-		m.ranking("Популярные эмодзи", analytics.TopFrequency(t.EmojiFrequency, m.Options.Top), false)
+		m.ranking("Популярные эмодзи", report.EmojiRanking(t.EmojiFrequency, m.Options.Top), false)
 	}
 }
 
