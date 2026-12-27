@@ -414,7 +414,7 @@ func TestIntegrationHelpAndVersion(t *testing.T) {
 		t.Run(flag, func(t *testing.T) {
 			out := runCLI(t, "", 0, "-input", "missing.json", flag)
 			if flag == "-version" {
-				if out != "statistiks 0.8.0\n" {
+				if out != "statistiks 0.9.0\n" {
 					t.Error(out)
 				}
 				return
