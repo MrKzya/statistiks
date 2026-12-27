@@ -32,7 +32,7 @@ func TestFindUser(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		user, err := findUser(stats, test.query)
+		user, err := FindUser(stats, test.query)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,7 +51,7 @@ func TestFindUser(t *testing.T) {
 	}
 
 	for _, query := range invalid {
-		_, err := findUser(stats, query)
+		_, err := FindUser(stats, query)
 
 		if err == nil {
 			t.Errorf("Ожидалась ошибка для %q", query)

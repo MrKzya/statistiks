@@ -3,7 +3,6 @@ package markdown
 import (
 	"fmt"
 	"math"
-	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -33,33 +32,8 @@ func mdEscape(value string) string {
 	return strings.TrimSpace(b.String())
 }
 
-func groupDigits(s string) string {
-	sign := ""
-	if strings.HasPrefix(s, "-") {
-		sign = "-"
-		s = s[1:]
-	}
-	var b strings.Builder
-	b.WriteString(sign)
-	for i, r := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(' ')
-		}
-		b.WriteRune(r)
-	}
-	return b.String()
-}
-
-func number(n int) string { return groupDigits(strconv.Itoa(n)) }
-
-func decimal(n float64) string {
-	if math.IsNaN(n) || math.IsInf(n, 0) {
-		return "—"
-	}
-	whole, frac, _ := strings.Cut(strconv.FormatFloat(n, 'f', 2, 64), ".")
-	return groupDigits(whole) + "," + frac
-}
-
+func number(n int) string           { return report.Number(n) }
+func decimal(n float64) string      { return report.Decimal(n) }
 func percent(n, total int) string   { return decimal(analytics.Percentage(n, total)) + "%" }
 func withShare(n, total int) string { return number(n) + " (" + percent(n, total) + ")" }
 func timestamp(t time.Time) string  { return t.Format("02.01.2006 15:04:05") }

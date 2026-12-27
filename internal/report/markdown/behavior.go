@@ -32,6 +32,9 @@ func (m *markdown) behaviorSection() {
 	}
 	dialogue("Самый продолжительный", b.Longest)
 	dialogue("Самый активный", b.MostActive)
+	if len(m.users) == 0 {
+		return
+	}
 	m.heading("Скорость ответа")
 	m.table("Участник", ":Ответов", ":Среднее", ":Медиана")
 	for _, u := range m.users {
@@ -101,7 +104,7 @@ func (m *markdown) userBehavior(u *analytics.UserStats) {
 		m.row("Среднее время ответа", seconds(replies.Times.Average))
 		m.row("Медианное время ответа", seconds(replies.Times.Median))
 	}
-	m.ranking("Кому чаще отвечает", analytics.TopFrequency(replies.Recipients, m.Options.Top), true)
+	m.ranking("Кому чаще отвечает", m.Recipients(replies.Recipients), true)
 }
 
 func (m *markdown) interactionSection() {
@@ -111,12 +114,13 @@ func (m *markdown) interactionSection() {
 	m.row("Всего взаимодействий", replies+reactions)
 	m.row("Взаимных ответов между участниками", replies)
 	m.row("Реакций между участниками", reactions)
-	if len(m.Interactions) == 0 {
+	pairs := m.RankedPairs(m.Interactions)
+	if len(pairs) == 0 {
 		return
 	}
 	m.heading("Самые активные пары")
 	m.table("Пара", ":Ответы", ":Реакции", ":Всего")
-	for _, item := range m.Interactions[:min(m.Options.Top, len(m.Interactions))] {
+	for _, item := range pairs {
 		pair := m.name(item.Pair.First) + " ↔ " + m.name(item.Pair.Second)
 		m.row(pair, item.Replies, item.Reactions, "**"+number(item.Total())+"**")
 	}

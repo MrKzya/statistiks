@@ -202,12 +202,8 @@ func (out textOutput) printReplyStats(stats analytics.ReplyStats, users map[stri
 
 	fmt.Fprintln(out.w, "\nКому чаще отвечает")
 
-	for i, item := range analytics.TopFrequency(stats.Recipients, out.Top) {
-		name := item.Value
-
-		if user := users[item.Value]; user != nil && user.Name != "" {
-			name = user.Name
-		}
+	for i, item := range out.data.Recipients(stats.Recipients) {
+		name := out.awardUserName(item.Value, users)
 
 		fmt.Fprintf(out.w, "%2d. %-24s — %d\n", i+1, name, item.Count)
 	}
@@ -221,13 +217,7 @@ func (out textOutput) printInteractions(items []analytics.Interaction, users map
 
 	fmt.Fprintln(out.w, "\nВзаимодействия между участниками")
 
-	name := func(id string) string {
-		if user := users[id]; user != nil && user.Name != "" {
-			return user.Name
-		}
-
-		return id
-	}
+	name := func(id string) string { return out.awardUserName(id, users) }
 
 	totalReplies, totalReactions := analytics.InteractionTotals(items)
 
@@ -241,9 +231,13 @@ func (out textOutput) printInteractions(items []analytics.Interaction, users map
 	fmt.Fprintf(out.w, "Реакций между участниками: %d\n",
 		totalReactions)
 
+	pairs := out.data.RankedPairs(items)
+	if len(pairs) == 0 {
+		return
+	}
 	fmt.Fprintf(out.w, "\nТоп-%d пар участников\n", out.Top)
 
-	for i, item := range items[:min(out.Top, len(items))] {
+	for i, item := range pairs {
 		fmt.Fprintf(out.w, "\n%d. %s ↔ %s\n",
 			i+1,
 			name(item.Pair.First),

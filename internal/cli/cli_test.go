@@ -2,6 +2,7 @@ package cli
 
 import (
 	"flag"
+	"reflect"
 	"testing"
 
 	"github.com/MrKzya/statistiks/internal/report"
@@ -20,7 +21,7 @@ func TestParseFlagsDefault(t *testing.T) {
 		Options: report.Options{Top: 10},
 	}
 
-	if cfg != expected {
+	if !reflect.DeepEqual(cfg, expected) {
 		t.Errorf("Получено %+v, ожидалось %+v", cfg, expected)
 	}
 }
@@ -62,7 +63,7 @@ func TestParseFlagsCustom(t *testing.T) {
 		Version: true,
 	}
 
-	if cfg != expected {
+	if !reflect.DeepEqual(cfg, expected) {
 		t.Errorf("Получено %+v, ожидалось %+v", cfg, expected)
 	}
 }

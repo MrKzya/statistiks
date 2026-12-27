@@ -22,6 +22,9 @@ func (m *markdown) prepareNames() {
 	counts := make(map[string]int)
 	for _, u := range m.users {
 		name := mdEscape(u.Name)
+		if m.Options.Anonymous {
+			name = u.Name
+		}
 		if name == "" {
 			name = "Без имени"
 		}
@@ -42,17 +45,26 @@ func (m *markdown) name(id string) string {
 	if name, ok := m.names[id]; ok {
 		return name
 	}
+	if m.Options.Anonymous {
+		return m.Aliases[id]
+	}
 	return "Неизвестный участник"
 }
 
 // Write формирует отчёт в Markdown.
 func Write(w io.Writer, r *report.Data) {
-	m := &markdown{Data: r, w: w, level: 3, users: analytics.SortedUsers(r.Stats)}
+	m := &markdown{Data: r, w: w, level: 3, users: r.Users()}
 	m.prepareNames()
 	if r.User != nil {
 		m.users = []*analytics.UserStats{r.User}
+		if _, ok := m.names[r.User.ID]; !ok {
+			m.prepareNames()
+		}
 	}
 	m.header()
+	if r.Empty {
+		m.line("\nНет сообщений за выбранный период.")
+	}
 
 	// Из одного списка строим и оглавление, и сами разделы
 	type section struct {
@@ -60,6 +72,32 @@ func Write(w io.Writer, r *report.Data) {
 		render    func()
 	}
 	var sections []section
+	if r.Options.Mode != "" {
+		tables := r.InfoTables(mdEscape)
+		ids := [...]string{"info", "participants", "media", "dialogs", "ranking"}
+		for i, t := range tables {
+			sections = append(sections, section{ids[i], t.Title, func() { m.renderTable(t, false) }})
+		}
+	}
+	plainTitles := len(sections)
+	if !r.Full {
+		o := r.Options
+		for _, part := range []struct {
+			on        bool
+			id, title string
+			draw      func()
+		}{
+			{o.Text, "text", "📝 Текстовая статистика", m.textSection},
+			{o.Media, "media", "📷 Медиа и вложения", m.mediaSection},
+			{o.Reactions, "reactions", "❤️ Реакции", m.reactionSection},
+			{o.Links, "links", "🔗 Ссылки", m.linkSection},
+			{o.Emoji, "emoji", "😄 Эмодзи", m.emojiSection},
+		} {
+			if part.on {
+				sections = append(sections, section{part.id, part.title, part.draw})
+			}
+		}
+	}
 	if r.Full {
 		sections = append(sections, section{"overview", "📈 Общая статистика", m.overview})
 		if r.User == nil && len(m.users) > 1 {
@@ -71,8 +109,10 @@ func Write(w io.Writer, r *report.Data) {
 		sections = append(sections, section{"activity", "📅 Активность", func() { m.activitySection(r.Activity, r.User != nil) }})
 	}
 	if r.Full || r.Options.Behavior {
-		sections = append(sections, section{"behavior", "💬 Поведенческая статистика", m.behaviorSection},
-			section{"interactions", "🤝 Взаимодействия", m.interactionSection})
+		sections = append(sections, section{"behavior", "💬 Поведенческая статистика", m.behaviorSection})
+	}
+	if r.Full || r.Options.Behavior || r.Options.Interactions {
+		sections = append(sections, section{"interactions", "🤝 Взаимодействия", m.interactionSection})
 	}
 	if r.Full && r.User == nil && len(m.users) > 0 {
 		sections = append(sections, section{"users", "👤 Персональная статистика", m.participants})
@@ -81,24 +121,56 @@ func Write(w io.Writer, r *report.Data) {
 		sections = append(sections, section{"awards", "🏆 Номинации", func() { m.awardSection(r.Awards, r.Pairs, r.User == nil) }})
 	}
 
-	m.line("\n<a id=\"contents\"></a>\n\n## Содержание\n")
-	for _, s := range sections {
-		m.line("- [" + s.title + "](#" + s.id + ")")
+	if len(r.Comparison) > 0 {
+		sections = append(sections, section{"periods", "📊 Сравнение периодов", func() {
+			for _, table := range r.Comparison {
+				m.heading(table.Title)
+				m.renderTable(table, true)
+			}
+		}})
+	}
+	if r.Options.NoEmoji {
+		for i := plainTitles; i < len(sections); i++ {
+			sections[i].title = r.Options.Decorate(sections[i].title)
+		}
+	}
+	if !r.Options.NoTOC {
+		m.line("\n<a id=\"contents\"></a>\n\n## Содержание\n")
+		for _, s := range sections {
+			m.line("- [" + s.title + "](#" + s.id + ")")
+		}
 	}
 	for _, s := range sections {
-		m.line("\n---\n\n<a id=\"" + s.id + "\"></a>\n\n## " + s.title + "\n")
+		anchor := ""
+		if !r.Options.NoTOC {
+			anchor = "<a id=\"" + s.id + "\"></a>\n\n"
+		}
+		m.line("\n---\n\n" + anchor + "## " + s.title + "\n")
 		s.render()
-		m.line("\n[↑ К содержанию](#contents)")
+		if !r.Options.NoTOC {
+			m.line("\n[↑ К содержанию](#contents)")
+		}
 	}
 	m.line("\n---\n\n*Сгенерировано с помощью [statistiks](https://github.com/MrKzya/statistiks) v" + report.Version + "*")
 }
 
 func (m *markdown) header() {
-	if m.User == nil {
-		m.line("# 📊 Статистика переписки\n")
-	} else {
-		m.line("# 📊 Персональная статистика\n")
+	title := "Статистика переписки"
+	if m.User != nil {
+		title = "Персональная статистика"
+	}
+	if m.Options.Mode != "" {
+		title = m.ModeTitle()
+	}
+	if m.Title != "" {
+		title = m.Title
+	}
+	m.line("# " + m.Options.Decorate("📊 "+title) + "\n")
+	if m.User != nil {
 		m.line("> **Участник:** " + m.name(m.User.ID) + "  ")
+	}
+	if m.Options.Mode != "" {
+		return
 	}
 	if name := mdEscape(m.Chat.Name); name != "" {
 		m.line("> **Название:** " + name + "  ")
@@ -109,7 +181,7 @@ func (m *markdown) header() {
 		m.line("> **Период сообщений:** " + first + " — " + last + "  ")
 	}
 	if m.Full && m.User == nil {
-		m.line("> **Участников:** " + number(len(m.users)) + "  ")
+		m.line("> **Участников:** " + number(len(m.Stats.Users)) + "  ")
 	}
 	if m.Full || m.Options.Activity {
 		m.line("> **Активных дней:** " + number(len(a.Daily)))
@@ -118,7 +190,7 @@ func (m *markdown) header() {
 
 func (m *markdown) openUser(u *analytics.UserStats) {
 	m.line("\n<details>")
-	fmt.Fprintf(m.w, "<summary>👤 %s — %s %s</summary>\n\n", m.name(u.ID), number(u.Messages), report.MessageWord(u.Messages))
+	fmt.Fprintf(m.w, "<summary>%s — %s %s</summary>\n\n", m.Options.Decorate("👤 "+m.name(u.ID)), number(u.Messages), report.MessageWord(u.Messages))
 }
 
 func (m *markdown) participants() {

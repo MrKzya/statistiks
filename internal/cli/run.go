@@ -4,51 +4,54 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 
-	"github.com/MrKzya/statistiks/internal/analytics"
 	"github.com/MrKzya/statistiks/internal/parser"
 	"github.com/MrKzya/statistiks/internal/report"
 )
 
-// Запуск программы с указанными аргументами
 func Run(args []string) int {
 	cfg, err := parseFlags(args)
 	if err == flag.ErrHelp {
 		return 0
 	}
-
 	if err != nil {
+		for _, arg := range args {
+			key, _, _ := strings.Cut(strings.TrimLeft(arg, "-"), "=")
+			if key == "private" || key == "anonymous" {
+				err = fmt.Errorf("ошибка параметров в приватном режиме, проверьте значения и совместимость флагов (-help)")
+				break
+			}
+		}
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-
 	if cfg.Version {
 		fmt.Println("statistiks", report.Version)
 		return 0
 	}
-
-	// Загружаем переписку
-	chat, err := parser.Load(cfg.Input)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "Ошибка загрузки переписки:", err)
+	failure := func(message string, err error) int {
+		if cfg.Anonymous {
+			fmt.Fprintln(os.Stderr, message)
+		} else {
+			fmt.Fprintln(os.Stderr, message+":", err)
+		}
 		return 1
 	}
-
-	// Фильтруем сообщения по датам
-	chat, err = analytics.FilterByDate(chat, cfg.From, cfg.To)
+	chat, err := parser.Load(cfg.Input)
 	if err != nil {
+		return failure("Ошибка загрузки переписки", err)
+	}
+	data, err := cfg.analyze(chat)
+	if err == errExcluded {
 		fmt.Fprintln(os.Stderr, err)
 		return 2
 	}
-
-	data, err := report.Prepare(chat, cfg.Options)
 	if err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		return 1
+		return failure("Ошибка анализа, проверьте участников и период", err)
 	}
 	if err := cfg.export(data); err != nil {
-		fmt.Fprintln(os.Stderr, "Ошибка записи отчёта:", err)
-		return 1
+		return failure("Ошибка записи отчёта", err)
 	}
 	return 0
 }

@@ -17,12 +17,12 @@ func (out textOutput) printAwards(nominations []awards.Award, users map[string]*
 	fmt.Fprintln(out.w, "\nНоминации")
 
 	for _, award := range nominations {
-		fmt.Fprintf(out.w, "\n%s\n", award.Title)
+		fmt.Fprintf(out.w, "\n%s\n", out.Decorate(award.Title))
 
 		value := report.FormatAwardValue(award)
 
 		for _, id := range award.Winners {
-			name := awardUserName(id, users)
+			name := out.awardUserName(id, users)
 
 			fmt.Fprintf(out.w, "   %s — %s\n", name, value)
 		}
@@ -30,11 +30,14 @@ func (out textOutput) printAwards(nominations []awards.Award, users map[string]*
 }
 
 // Получаем имя участника по ID
-func awardUserName(id string, users map[string]*analytics.UserStats) string {
+func (out textOutput) awardUserName(id string, users map[string]*analytics.UserStats) string {
 	if user := users[id]; user != nil && user.Name != "" {
 		return user.Name
 	}
 
+	if out.Anonymous {
+		return out.data.Aliases[id]
+	}
 	return id
 }
 
@@ -44,11 +47,11 @@ func (out textOutput) printPairAward(pairs []analytics.Interaction, users map[st
 		return
 	}
 
-	fmt.Fprintln(out.w, "\n🤝 Неразлучные")
+	fmt.Fprintln(out.w, "\n"+out.Decorate("🤝 Неразлучные"))
 
 	for _, item := range pairs {
-		first := awardUserName(item.Pair.First, users)
-		second := awardUserName(item.Pair.Second, users)
+		first := out.awardUserName(item.Pair.First, users)
+		second := out.awardUserName(item.Pair.Second, users)
 
 		fmt.Fprintf(out.w, "   %s и %s — %d %s\n",
 			first,
@@ -84,7 +87,7 @@ func (out textOutput) printAwardRanking(
 	}
 
 	fmt.Fprintf(out.w, "\nВсего номинаций: %d\n", count)
-	fmt.Fprintln(out.w, "\n🏆 Рейтинг по количеству наград")
+	fmt.Fprintln(out.w, "\n"+out.Decorate("🏆 Рейтинг по количеству наград"))
 
 	medals := []string{"🥇", "🥈", "🥉"}
 
@@ -97,11 +100,11 @@ func (out textOutput) printAwardRanking(
 
 		label := fmt.Sprintf("%d.", place)
 
-		if place <= len(medals) {
+		if !out.NoEmoji && place <= len(medals) {
 			label = medals[place-1]
 		}
 
-		name := awardUserName(item.Value, users)
+		name := out.awardUserName(item.Value, users)
 
 		fmt.Fprintf(out.w, "%s %s — %d %s\n",
 			label,

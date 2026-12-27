@@ -15,18 +15,36 @@ func (m *markdown) general(u *analytics.UserStats) {
 	if u == nil {
 		m.row("Тип чата", mdEscape(m.Chat.Type))
 		m.row("Количество записей", len(m.Chat.Messages))
-		m.row("Количество отправителей", len(m.users))
+		m.row("Количество отправителей", len(m.Stats.Users))
 	} else {
 		c, meta, reactions = u.Counters, u.Meta, u.Reactions
 		textCount = u.Text.Messages
 		m.row("Доля сообщений", percent(c.Messages, m.Stats.Messages))
 	}
-	m.row("💬 Сообщений", "**"+number(c.Messages)+"**")
-	m.row("📝 Текстовых сообщений", textCount)
-	m.row("🔄 Пересланных сообщений", withShare(meta.Forwarded, c.Messages))
-	m.row("❤️ Получено реакций", reactions.Count)
+	m.row(m.Options.Decorate("💬 Сообщений"), "**"+number(c.Messages)+"**")
+	m.row(m.Options.Decorate("📝 Текстовых сообщений"), textCount)
+	m.row(m.Options.Decorate("🔄 Пересланных сообщений"), withShare(meta.Forwarded, c.Messages))
+	m.row(m.Options.Decorate("❤️ Получено реакций"), reactions.Count)
 	m.heading("Медиа и вложения")
 	m.metrics()
+	m.media(c)
+	m.heading("Редактирование, пересылки и боты")
+	m.metrics()
+	m.row("С отметкой редактирования", withShare(meta.Edited, c.Messages))
+	m.row("Уникальных источников пересылок", len(meta.Sources))
+	m.row("Сообщений через ботов", withShare(meta.ViaBot, c.Messages))
+	m.row("Уникальных ботов", len(meta.Bots))
+	if m.Options.Allows(report.Source) {
+		m.ranking("Источники пересылок", analytics.TopFrequency(meta.Sources, m.Options.Top), false)
+		m.ranking("Боты", analytics.TopFrequency(meta.Bots, m.Options.Top), false)
+	}
+
+	m.heading(m.Options.Decorate("❤️ Реакции"))
+	m.metrics()
+	m.reactions(u, c, reactions)
+}
+
+func (m *markdown) media(c analytics.Counters) {
 	m.row("Фотографий", c.Photos)
 	m.row("Стикеров", c.Stickers)
 	m.row("Видео", c.Videos)
@@ -39,17 +57,9 @@ func (m *markdown) general(u *analytics.UserStats) {
 	m.row("Длительность голосовых", report.FormatDuration(c.VoiceSeconds))
 	m.row("Длительность кружочков", report.FormatDuration(c.CircleSeconds))
 	m.row("Размер вложений", decimal(float64(c.Bytes)/(1024*1024))+" МиБ")
-	m.heading("Редактирование, пересылки и боты")
-	m.metrics()
-	m.row("С отметкой редактирования", withShare(meta.Edited, c.Messages))
-	m.row("Уникальных источников пересылок", len(meta.Sources))
-	m.row("Сообщений через ботов", withShare(meta.ViaBot, c.Messages))
-	m.row("Уникальных ботов", len(meta.Bots))
-	m.ranking("Источники пересылок", analytics.TopFrequency(meta.Sources, m.Options.Top), false)
-	m.ranking("Боты", analytics.TopFrequency(meta.Bots, m.Options.Top), false)
+}
 
-	m.heading("❤️ Реакции")
-	m.metrics()
+func (m *markdown) reactions(u *analytics.UserStats, c analytics.Counters, reactions analytics.ReactionStats) {
 	m.row("Уникальных реакций", len(reactions.Frequency))
 	m.row("Сообщений с реакциями", withShare(reactions.Messages, c.Messages))
 	m.row("Максимум реакций на сообщение", reactions.Max)
@@ -57,7 +67,9 @@ func (m *markdown) general(u *analytics.UserStats) {
 		n := analytics.CountSentReactions(m.Stats)
 		m.row("Реакций с известным автором", number(n)+" из "+number(reactions.Count)+" ("+percent(n, reactions.Count)+")")
 	}
-	m.ranking("Полученные реакции", analytics.TopFrequency(reactions.Frequency, m.Options.Top), false)
+	if m.Options.Allows(report.Reaction) {
+		m.ranking("Полученные реакции", analytics.TopFrequency(reactions.Frequency, m.Options.Top), false)
+	}
 	if u != nil {
 		sent := m.Stats.SentReactions[u.ID]
 		if sent != nil {
@@ -65,8 +77,10 @@ func (m *markdown) general(u *analytics.UserStats) {
 			m.metrics()
 			m.row("Всего поставлено", sent.Count)
 			m.row("Уникальных реакций", len(sent.Frequency))
-			m.ranking("Любимые реакции", analytics.TopFrequency(sent.Frequency, m.Options.Top), false)
-			m.ranking("Кому чаще всего ставит реакции", analytics.TopFrequency(sent.Recipients, m.Options.Top), true)
+			if m.Options.Allows(report.Reaction) {
+				m.ranking("Любимые реакции", analytics.TopFrequency(sent.Frequency, m.Options.Top), false)
+			}
+			m.ranking("Кому чаще всего ставит реакции", m.Recipients(sent.Recipients), true)
 		}
 	}
 }
@@ -100,18 +114,17 @@ func (m *markdown) textStats(t analytics.TextStats, personal bool) {
 	m.row("Уникальных словоформ", len(t.WordFrequency))
 	m.row("Встретились один раз", analytics.CountSingles(t.WordFrequency))
 	m.row("Лексическое разнообразие", percent(len(t.WordFrequency), t.Words))
-	m.ranking("Популярные слова без стоп-слов", analytics.TopFrequency(analytics.FilterWords(t.WordFrequency), m.Options.Top), false)
-	m.ranking("Любимые фразы", analytics.TopPhrases(t.PhraseFrequency, m.Options.Top), false)
-	if personal {
+	if m.Options.Allows(report.Vocabulary) {
+		m.ranking("Популярные слова без стоп-слов", analytics.TopFrequency(analytics.FilterWords(t.WordFrequency), m.Options.Top), false)
+		m.ranking("Любимые фразы", analytics.TopPhrases(t.PhraseFrequency, m.Options.Top), false)
+	}
+	if personal && m.Options.Allows(report.Vocabulary) {
 		m.signatures("Фирменные слова", analytics.SignatureWords(t, m.Stats.Text, m.Options.Top))
 		m.signatures("Фирменные фразы", analytics.SignaturePhrases(t, m.Stats.Text, m.Options.Top))
 	}
-	m.heading("Эмодзи")
-	m.metrics()
-	m.row("Всего эмодзи", t.EmojiCount)
-	m.row("Уникальных эмодзи", len(t.EmojiFrequency))
-	m.row("Сообщений с эмодзи", withShare(t.EmojiMessages, t.Messages))
-	m.ranking("Популярные эмодзи", analytics.TopFrequency(t.EmojiFrequency, m.Options.Top), false)
+	if m.Full {
+		m.emoji(t)
+	}
 	s := t.Style
 	m.heading("Стиль общения")
 	m.metrics()
@@ -122,14 +135,37 @@ func (m *markdown) textStats(t analytics.TextStats, personal bool) {
 	m.row("Вопросительных знаков", s.QuestionMarks)
 	m.row("Восклицательных знаков", s.ExclamationMarks)
 	m.row("Многоточий", s.Ellipses)
+	if m.Full {
+		m.links(t)
+	}
+}
+
+func (m *markdown) emoji(t analytics.TextStats) {
+	if m.Full {
+		m.heading("Эмодзи")
+	}
+	m.metrics()
+	m.row("Всего эмодзи", t.EmojiCount)
+	m.row("Уникальных эмодзи", len(t.EmojiFrequency))
+	m.row("Сообщений с эмодзи", withShare(t.EmojiMessages, t.Messages))
+	if m.Options.Allows(report.Emoji) {
+		m.ranking("Популярные эмодзи", analytics.TopFrequency(t.EmojiFrequency, m.Options.Top), false)
+	}
+}
+
+func (m *markdown) links(t analytics.TextStats) {
 	l := t.Links
-	m.heading("Ссылки")
+	if m.Full {
+		m.heading("Ссылки")
+	}
 	m.metrics()
 	m.row("Всего ссылок", l.Count)
 	m.row("Уникальных ссылок", len(l.URLs))
 	m.row("Уникальных доменов", len(l.Domains))
 	m.row("Сообщений со ссылками", withShare(l.Messages, t.Messages))
-	m.ranking("Домены", analytics.TopFrequency(l.Domains, m.Options.Top), false)
+	if m.Options.Allows(report.Domain) {
+		m.ranking("Домены", analytics.TopFrequency(l.Domains, m.Options.Top), false)
+	}
 }
 
 func (m *markdown) signatures(title string, items []analytics.SignaturePhrase) {
@@ -154,7 +190,7 @@ func (m *markdown) compare() {
 		if i == 0 || u.Messages != m.users[i-1].Messages {
 			place = i + 1
 		}
-		m.row(placeLabel(place), m.name(u.ID), u.Messages, percent(u.Messages, m.Stats.Messages), nominations[u.ID])
+		m.row(m.place(place), m.name(u.ID), u.Messages, percent(u.Messages, m.Stats.Messages), nominations[u.ID])
 	}
 	m.heading("Текст")
 	m.table("Участник", ":Слов", ":Символов", ":Средняя длина")

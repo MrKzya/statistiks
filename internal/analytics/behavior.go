@@ -168,3 +168,24 @@ func (s *BehaviorStats) user(id string) *UserBehavior {
 
 	return user
 }
+
+// Считаем диалоги, в которых участник написал хотя бы одно сообщение
+func (s BehaviorStats) DialogueCount(chat model.Chat, id string) int {
+	if id == "" {
+		return len(s.Dialogues)
+	}
+	count, index := 0, 0
+	for _, msg := range behaviorMessages(chat) {
+		if msg.FromID != id {
+			continue
+		}
+		for index < len(s.Dialogues) && msg.Timestamp.After(s.Dialogues[index].End) {
+			index++
+		}
+		if index < len(s.Dialogues) && !msg.Timestamp.Before(s.Dialogues[index].Start) {
+			count++
+			index++
+		}
+	}
+	return count
+}

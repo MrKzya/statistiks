@@ -16,7 +16,7 @@ func mdAwardValue(a awards.Award) string {
 	}
 	n, unit, _ := strings.Cut(value, " ")
 	whole, frac, ok := strings.Cut(n, ",")
-	n = groupDigits(whole)
+	n = report.GroupDigits(whole)
 	if ok {
 		n += "," + frac
 	}
@@ -39,13 +39,13 @@ func (m *markdown) awardSection(nominations []awards.Award, pairs []analytics.In
 	m.table("Номинация", "Победитель", ":Результат")
 	for _, a := range nominations {
 		for _, id := range a.Winners {
-			m.row(a.Title, m.name(id), mdAwardValue(a))
+			m.row(m.Options.Decorate(a.Title), m.name(id), mdAwardValue(a))
 		}
 	}
 	for _, item := range pairs {
 		total := item.Total()
 		pair := m.name(item.Pair.First) + " и " + m.name(item.Pair.Second)
-		m.row("🤝 Неразлучные", pair, number(total)+" "+report.Plural(total, "взаимодействие", "взаимодействия", "взаимодействий"))
+		m.row(m.Options.Decorate("🤝 Неразлучные"), pair, number(total)+" "+report.Plural(total, "взаимодействие", "взаимодействия", "взаимодействий"))
 	}
 	if !all {
 		return
@@ -58,6 +58,6 @@ func (m *markdown) awardSection(nominations []awards.Award, pairs []analytics.In
 		if i == 0 || item.Count != ranking[i-1].Count {
 			place = i + 1
 		}
-		m.row(placeLabel(place), m.name(item.Value), item.Count)
+		m.row(m.place(place), m.name(item.Value), item.Count)
 	}
 }

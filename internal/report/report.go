@@ -9,17 +9,36 @@ import (
 	"github.com/MrKzya/statistiks/internal/model"
 )
 
-const Version = "0.7.0"
+const Version = "0.8.0"
 
 // Настройки, влияющие на состав отчёта
 type Options struct {
-	User                       string
-	Top                        int
-	Awards, Activity, Behavior bool
+	User                                               string
+	Top                                                int
+	Awards, Activity, Behavior                         bool
+	Text, Media, Links, Emoji, Reactions, Interactions bool
+	Anonymous, Private, NoEmoji, NoTOC                 bool
+	MinMessages                                        int
+	Mode                                               string
+}
+
+func (o Options) Sections() bool {
+	return o.Awards || o.Activity || o.Behavior || o.Text || o.Media || o.Links || o.Emoji || o.Reactions || o.Interactions
+}
+
+func (o Options) Decorate(title string) string {
+	if o.NoEmoji {
+		_, title, _ = strings.Cut(title, " ")
+	}
+	return title
 }
 
 // Данные для обоих форматов отчёта
 type Data struct {
+	Title               string
+	Empty               bool
+	Comparison          []Table
+	Aliases             map[string]string
 	Options             Options
 	Chat                model.Chat
 	Full                bool
@@ -33,10 +52,17 @@ type Data struct {
 
 // Prepare рассчитывает показатели за выбранный период.
 func Prepare(chat model.Chat, c Options) (*Data, error) {
-	r := &Data{Options: c, Chat: chat, Full: !c.Activity && !c.Behavior && !c.Awards}
-	r.Stats = analytics.CalculateStats(chat)
+	r := &Data{Options: c, Chat: chat, Full: !c.Sections() && c.Mode == ""}
+	light := c.Mode != "" && c.Mode != "summary"
+	needAwards := r.Full || c.Mode == "summary" || c.Awards
+	needBehavior := needAwards || c.Behavior || c.Interactions
+	if needBehavior || c.Text || c.Emoji || c.Links || c.Reactions {
+		r.Stats = analytics.CalculateStats(chat)
+	} else {
+		r.Stats = analytics.CountMessages(chat)
+	}
 	if c.User != "" {
-		user, err := findUser(r.Stats, c.User)
+		user, err := FindUser(r.Stats, c.User)
 		if err != nil {
 			return nil, err
 		}
@@ -46,12 +72,25 @@ func Prepare(chat model.Chat, c Options) (*Data, error) {
 		r.User = user
 	}
 
-	// Сначала определяем победителей среди всех участников
-	r.Activity = analytics.CalculateActivity(chat)
-	r.Behavior = analytics.CalculateBehavior(chat)
-	r.Interactions = analytics.CalculateInteractions(r.Stats, r.Behavior)
-	r.Awards = awards.Calculate(r.Stats, r.Activity, r.Behavior)
-	r.Pairs = awards.BestPairs(r.Interactions)
+	if light {
+		if r.User != nil {
+			r.Activity = analytics.CalculateUserActivity(chat, r.User.ID)
+		} else if c.Mode != "list-users" {
+			r.Activity = analytics.CalculateActivity(chat)
+		}
+		return r, nil
+	}
+	if needAwards || c.Activity || c.Behavior {
+		r.Activity = analytics.CalculateActivity(chat)
+	}
+	if needBehavior {
+		r.Behavior = analytics.CalculateBehavior(chat)
+		r.Interactions = analytics.CalculateInteractions(r.Stats, r.Behavior)
+	}
+	if needAwards {
+		r.Awards = awards.Calculate(r.Stats, r.Activity, r.Behavior)
+		r.Pairs = awards.BestPairs(r.Interactions)
+	}
 	if r.User != nil {
 		return r.ForUser(r.User), nil
 	}
@@ -76,7 +115,7 @@ func (r *Data) ForUser(user *analytics.UserStats) *Data {
 }
 
 // Ищем участника по имени или ID
-func findUser(stats analytics.Stats, query string) (*analytics.UserStats, error) {
+func FindUser(stats analytics.Stats, query string) (*analytics.UserStats, error) {
 	query = strings.TrimSpace(query)
 
 	if query == "" {

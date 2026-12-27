@@ -47,6 +47,13 @@ func (c *Counters) add(msg model.Message) {
 
 // Функция подсчета статистики
 func CalculateStats(chat model.Chat) Stats {
+	return calculateStats(chat, true)
+}
+
+// Для списков и краткой информации разбор текста не нужен
+func CountMessages(chat model.Chat) Stats { return calculateStats(chat, false) }
+
+func calculateStats(chat model.Chat, details bool) Stats {
 	var stats Stats
 
 	// Словарь участников
@@ -71,11 +78,14 @@ func CalculateStats(chat model.Chat) Stats {
 		}
 
 		stats.add(msg)
+		user.add(msg)
+		if !details {
+			continue
+		}
 		stats.Meta.add(msg)
 		stats.Reactions.add(msg.Reactions)
 		stats.addSentReactions(msg)
 
-		user.add(msg)
 		user.Meta.add(msg)
 		user.Reactions.add(msg.Reactions)
 

@@ -13,14 +13,14 @@ func DateBounds(from, to string) (time.Time, time.Time, error) {
 	var err error
 	if from != "" {
 		start, err = time.Parse("02.01.2006", from)
-		if err != nil {
-			return time.Time{}, time.Time{}, fmt.Errorf("неверная начальная дата: %w", err)
+		if err != nil || start.Year() < 1 {
+			return time.Time{}, time.Time{}, fmt.Errorf("неверная начальная дата, ожидается ДД.ММ.ГГГГ")
 		}
 	}
 	if to != "" {
 		end, err = time.Parse("02.01.2006", to)
-		if err != nil {
-			return time.Time{}, time.Time{}, fmt.Errorf("неверная конечная дата: %w", err)
+		if err != nil || end.Year() < 1 {
+			return time.Time{}, time.Time{}, fmt.Errorf("неверная конечная дата, ожидается ДД.ММ.ГГГГ")
 		}
 		if from != "" && start.After(end) {
 			return time.Time{}, time.Time{}, fmt.Errorf("начальная дата позже конечной")

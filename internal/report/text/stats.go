@@ -26,7 +26,7 @@ func (out textOutput) printStats(stats analytics.Stats, activity analytics.Activ
 	)
 
 	// Статистика каждого чатерса по убыванию активности
-	for _, user := range analytics.SortedUsers(stats) {
+	for _, user := range out.data.Users() {
 		fmt.Fprintln(out.w, "\nУчастник:", user.Name)
 		out.printParticipant(user, stats, activity, behavior)
 	}
@@ -43,15 +43,7 @@ func (out textOutput) printParticipant(user *analytics.UserStats, stats analytic
 	out.printParticipantBehavior(user.ID, behavior, stats.Users)
 	out.printReactionStats(user.Reactions, user.Messages)
 	out.printSentReactions(stats.SentReactions[user.ID], stats.Users)
-	out.printSignature(
-		"Фирменные слова",
-		analytics.SignatureWords(user.Text, stats.Text, out.Top),
-	)
-
-	out.printSignature(
-		"Фирменные фразы",
-		analytics.SignaturePhrases(user.Text, stats.Text, out.Top),
-	)
+	out.signatures(user, stats)
 	if out.User == "" {
 		out.printStreak("Личный стрик", analytics.LongestStreak(activity.UserDaily[user.ID]))
 	}
@@ -120,17 +112,23 @@ func (out textOutput) printTextStats(stats analytics.TextStats) {
 	fmt.Fprintf(out.w, "Лексическое разнообразие: %.2f%%\n",
 		analytics.Percentage(unique, stats.Words))
 
-	filtered := analytics.FilterWords(stats.WordFrequency)
+	if out.Allows(report.Vocabulary) {
+		filtered := analytics.FilterWords(stats.WordFrequency)
 
-	out.printFrequency(fmt.Sprintf("Топ-%d слов без стоп-слов", out.Top),
-		analytics.TopFrequency(filtered, out.Top))
+		out.printFrequency(fmt.Sprintf("Топ-%d слов без стоп-слов", out.Top),
+			analytics.TopFrequency(filtered, out.Top))
 
-	out.printFrequency(fmt.Sprintf("Топ-%d любимых фраз", out.Top),
-		analytics.TopPhrases(stats.PhraseFrequency, out.Top))
+		out.printFrequency(fmt.Sprintf("Топ-%d любимых фраз", out.Top),
+			analytics.TopPhrases(stats.PhraseFrequency, out.Top))
 
-	out.printEmojiStats(stats)
+	}
+	if out.data.Full {
+		out.printEmojiStats(stats)
+	}
 	out.printStyleStats(stats.Style, stats.Messages)
-	out.printLinkStats(stats.Links, stats.Messages)
+	if out.data.Full {
+		out.printLinkStats(stats.Links, stats.Messages)
+	}
 }
 
 // Вывод частотного рейтинга
@@ -167,7 +165,7 @@ func (out textOutput) printSignature(title string, items []analytics.SignaturePh
 }
 
 func (out textOutput) printEmojiStats(stats analytics.TextStats) {
-	if stats.EmojiCount == 0 {
+	if stats.EmojiCount == 0 && !out.Emoji {
 		return
 	}
 
@@ -180,6 +178,9 @@ func (out textOutput) printEmojiStats(stats analytics.TextStats) {
 	fmt.Fprintf(out.w, "Доля текстовых сообщений с эмодзи: %.2f%%\n",
 		analytics.Percentage(stats.EmojiMessages, stats.Messages))
 
+	if !out.Allows(report.Emoji) {
+		return
+	}
 	fmt.Fprintf(out.w, "\nТоп-%d эмодзи\n", out.Top)
 
 	for i, item := range analytics.TopFrequency(stats.EmojiFrequency, out.Top) {
@@ -189,7 +190,7 @@ func (out textOutput) printEmojiStats(stats analytics.TextStats) {
 }
 
 func (out textOutput) printReactionStats(stats analytics.ReactionStats, messages int) {
-	if stats.Count == 0 {
+	if stats.Count == 0 && !out.Reactions {
 		return
 	}
 
@@ -204,6 +205,9 @@ func (out textOutput) printReactionStats(stats analytics.ReactionStats, messages
 
 	fmt.Fprintf(out.w, "Максимум реакций на сообщение: %d\n", stats.Max)
 
+	if !out.Allows(report.Reaction) {
+		return
+	}
 	fmt.Fprintf(out.w, "\nТоп-%d реакций\n", out.Top)
 
 	for i, item := range analytics.TopFrequency(stats.Frequency, out.Top) {
@@ -225,27 +229,23 @@ func (out textOutput) printSentReactions(
 	fmt.Fprintf(out.w, "Всего поставлено: %d\n", stats.Count)
 	fmt.Fprintf(out.w, "Уникальных реакций: %d\n", len(stats.Frequency))
 
-	fmt.Fprintln(out.w, "\nЛюбимые реакции")
+	if out.Allows(report.Reaction) {
+		fmt.Fprintln(out.w, "\nЛюбимые реакции")
 
-	for i, item := range analytics.TopFrequency(stats.Frequency, out.Top) {
-		fmt.Fprintf(out.w, "%2d. %s — %d\n",
-			i+1, item.Value, item.Count)
+		for i, item := range analytics.TopFrequency(stats.Frequency, out.Top) {
+			fmt.Fprintf(out.w, "%2d. %s — %d\n",
+				i+1, item.Value, item.Count)
+		}
+
 	}
-
 	if len(stats.Recipients) == 0 {
 		return
 	}
 
 	fmt.Fprintln(out.w, "\nКому чаще всего ставит реакции")
 
-	for i, item := range analytics.TopFrequency(stats.Recipients, out.Top) {
-		name := item.Value
-
-		if recipient := users[item.Value]; recipient != nil {
-			if recipient.Name != "" {
-				name = recipient.Name
-			}
-		}
+	for i, item := range out.data.Recipients(stats.Recipients) {
+		name := out.awardUserName(item.Value, users)
 
 		fmt.Fprintf(out.w, "%2d. %-20s — %d\n",
 			i+1, name, item.Count)
@@ -285,7 +285,7 @@ func (out textOutput) printStyleStats(stats analytics.StyleStats, messages int) 
 
 // Выводим статистику ссылок
 func (out textOutput) printLinkStats(stats analytics.LinkStats, messages int) {
-	if stats.Count == 0 {
+	if stats.Count == 0 && !out.Links {
 		return
 	}
 
@@ -300,6 +300,9 @@ func (out textOutput) printLinkStats(stats analytics.LinkStats, messages int) {
 		analytics.Percentage(stats.Messages, messages),
 	)
 
+	if !out.Allows(report.Domain) {
+		return
+	}
 	out.printFrequency(
 		fmt.Sprintf("Топ-%d доменов", out.Top),
 		analytics.TopFrequency(stats.Domains, out.Top),
@@ -328,6 +331,9 @@ func (out textOutput) printMetaStats(stats analytics.MessageMetaStats, total int
 
 	fmt.Fprintf(out.w, "Уникальных ботов: %d\n", len(stats.Bots))
 
+	if !out.Allows(report.Source) {
+		return
+	}
 	if len(stats.Sources) > 0 {
 		fmt.Fprintf(out.w, "\nТоп-%d источников пересылок\n", out.Top)
 
@@ -345,4 +351,19 @@ func (out textOutput) printMetaStats(stats analytics.MessageMetaStats, total int
 				i+1, item.Value, item.Count)
 		}
 	}
+}
+
+func (out textOutput) signatures(user *analytics.UserStats, stats analytics.Stats) {
+	if !out.Allows(report.Vocabulary) {
+		return
+	}
+	out.printSignature(
+		"Фирменные слова",
+		analytics.SignatureWords(user.Text, stats.Text, out.Top),
+	)
+
+	out.printSignature(
+		"Фирменные фразы",
+		analytics.SignaturePhrases(user.Text, stats.Text, out.Top),
+	)
 }

@@ -72,3 +72,18 @@ func (s *BehaviorStats) analyzeResponses(messages []behaviorMessage) {
 		user.Responses.calculate()
 	}
 }
+
+// Для всего чата считаем медиану по ответам, а не по медианам участников
+func (s BehaviorStats) Totals(id string) (int, ResponseStats) {
+	var replies int
+	var responses ResponseStats
+	for key, user := range s.Users {
+		if id != "" && key != id {
+			continue
+		}
+		replies += user.Replies.Sent
+		responses.Times = append(responses.Times, user.Responses.Times...)
+	}
+	responses.calculate()
+	return replies, responses
+}
