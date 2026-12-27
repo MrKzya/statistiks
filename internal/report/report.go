@@ -9,7 +9,7 @@ import (
 	"github.com/MrKzya/statistiks/internal/model"
 )
 
-const Version = "0.8.1"
+const Version = "0.9.0"
 
 // Настройки, влияющие на состав отчёта
 type Options struct {
