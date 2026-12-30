@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/MrKzya/statistiks/internal/model"
 )
@@ -55,5 +56,36 @@ func TestLastDays(t *testing.T) {
 		if p := lastDays(chat, n); p.from != from || p.to != "01.01.2025" {
 			t.Error(n, p)
 		}
+	}
+}
+
+func TestWrappedYear(t *testing.T) {
+	zone := time.FixedZone("UTC+3", 3*60*60)
+	for _, tc := range []struct {
+		date string
+		want int
+	}{
+		{"2026-01-01 00:00", 2025}, {"2026-11-30 23:59", 2025}, {"2026-12-01 00:00", 2026},
+		{"2026-12-31 23:59", 2026}, {"2027-01-01 00:00", 2026}, {"2024-02-29 12:00", 2023},
+	} {
+		now, err := time.ParseInLocation("2006-01-02 15:04", tc.date, zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := wrappedYear(now); got != tc.want {
+			t.Errorf("%s: получили %d вместо %d", tc.date, got, tc.want)
+		}
+		cfg, err := parseFlagsAt([]string{"-wrapped", "-compare", "2020"}, now)
+		if err != nil || cfg.Year != fmt.Sprint(tc.want) {
+			t.Errorf("%s: %s %v", tc.date, cfg.Year, err)
+		}
+	}
+	now := time.Date(2026, 12, 1, 0, 0, 0, 0, zone)
+	cfg, err := parseFlagsAt([]string{"-wrapped", "-year", "2024"}, now)
+	if err != nil || cfg.Year != "2024" {
+		t.Fatal(cfg, err)
+	}
+	if _, err := parseFlagsAt([]string{"-wrapped", "-compare", "2026"}, now); err == nil {
+		t.Error("Не отклонено сравнение одинаковых лет")
 	}
 }

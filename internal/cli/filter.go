@@ -120,7 +120,9 @@ func (c config) analyze(chat model.Chat) (*report.Data, error) {
 	if r.User != nil && r.User.Messages < c.MinMessages {
 		return nil, errors.New("участник не достиг порога -min-messages")
 	}
-	if r.Full {
+	if c.Wrapped {
+		r.Title = "Итоги " + c.Year + " года"
+	} else if r.Full {
 		r.Title = primary.title
 	}
 	filtered := primary.from != "" || primary.to != "" || c.Last > 0 || len(c.Exclude) > 0 || c.ExcludeForwards

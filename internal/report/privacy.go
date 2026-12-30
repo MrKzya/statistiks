@@ -104,8 +104,7 @@ func (r *Data) Users() []*analytics.UserStats {
 	if !r.Options.Allows(Participant) {
 		return nil
 	}
-	users := analytics.SortedUsers(r.Stats)
-	return slices.DeleteFunc(users, func(u *analytics.UserStats) bool { return !r.visible(u.ID) })
+	return analytics.SortedUsersWithMinimum(r.Stats, r.Options.MinMessages)
 }
 
 func (r *Data) RankedPairs(items []analytics.Interaction) []analytics.Interaction {

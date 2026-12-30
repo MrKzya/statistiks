@@ -9,7 +9,7 @@ import (
 	"github.com/MrKzya/statistiks/internal/model"
 )
 
-const Version = "0.9.0"
+const Version = "1.0.0"
 
 // Настройки, влияющие на состав отчёта
 type Options struct {
@@ -18,6 +18,8 @@ type Options struct {
 	Awards, Activity, Behavior                         bool
 	Text, Media, Links, Emoji, Reactions, Interactions bool
 	Anonymous, Private, NoEmoji, NoTOC                 bool
+	Wrapped                                            bool
+	MaxUsers                                           *int
 	MinMessages                                        int
 	Mode                                               string
 }
@@ -48,6 +50,15 @@ type Data struct {
 	Behavior            analytics.BehaviorStats
 	Interactions, Pairs []analytics.Interaction
 	Awards              []awards.Award
+}
+
+// Лимит применяем только к подробным разделам после отбора по числу сообщений.
+func (r *Data) LimitUsers(users []*analytics.UserStats) ([]*analytics.UserStats, string) {
+	limit := r.Options.MaxUsers
+	if r.User != nil || r.Options.Mode != "" || limit == nil || *limit >= len(users) {
+		return users, ""
+	}
+	return users[:*limit], fmt.Sprintf("Показано участников: %d из %d", *limit, len(users))
 }
 
 // Prepare рассчитывает показатели за выбранный период.
@@ -98,7 +109,6 @@ func Prepare(chat model.Chat, c Options) (*Data, error) {
 }
 
 // ForUser оставляет общий контекст диалогов и выбирает личные показатели.
-// Тот же отбор используется для карточек участников в полном отчёте.
 func (r *Data) ForUser(user *analytics.UserStats) *Data {
 	personal := *r
 	personal.User = user

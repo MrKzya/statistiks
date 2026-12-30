@@ -44,28 +44,11 @@ func CalculateUserActivity(chat model.Chat, id string) Activity {
 			continue
 		}
 
-		activity.Messages++
-
-		// Сохраняем время отправки сообщения
-		activity.Timestamps = append(activity.Timestamps, date)
-
-		// самое раннее сообщение
-		if activity.FirstMessage.IsZero() || date.Before(activity.FirstMessage) {
-			activity.FirstMessage = date
-		}
-
-		// самое позднее сообщение
-		if activity.LastMessage.IsZero() || date.After(activity.LastMessage) {
-			activity.LastMessage = date
-		}
+		activity.addTime(date)
 
 		// Группировка сообщений по датам
 		day := date.Format("2006-01-02")
 		activity.Daily[day]++
-
-		// Активность по часам и дням недели
-		activity.Hourly[date.Hour()]++
-		activity.Weekday[date.Weekday()]++
 
 		// Собираем персональную активность
 		if msg.FromID != "" {
@@ -85,12 +68,61 @@ func CalculateUserActivity(chat model.Chat, id string) Activity {
 		}
 	}
 
-	// Сортируем сообщения в хронологическом порядке
-	slices.SortFunc(activity.Timestamps, func(a, b time.Time) int {
-		return a.Compare(b)
-	})
-
+	activity.sortTimes()
 	return activity
+}
+
+func (activity *Activity) addTime(date time.Time) {
+	activity.Messages++
+
+	// Сохраняем время отправки сообщения
+	activity.Timestamps = append(activity.Timestamps, date)
+
+	// самое раннее сообщение
+	if activity.FirstMessage.IsZero() || date.Before(activity.FirstMessage) {
+		activity.FirstMessage = date
+	}
+
+	// самое позднее сообщение
+	if activity.LastMessage.IsZero() || date.After(activity.LastMessage) {
+		activity.LastMessage = date
+	}
+
+	// Активность по часам и дням недели
+	activity.Hourly[date.Hour()]++
+	activity.Weekday[date.Weekday()]++
+}
+
+func (activity *Activity) sortTimes() {
+	slices.SortFunc(activity.Timestamps, time.Time.Compare)
+}
+
+// Для карточек берём готовые дневные счётчики и за один проход собираем
+// время сообщений только тех участников, которые попадут в отчёт.
+func (activity *Activity) CardActivities(chat model.Chat, users []*UserStats) map[string]*Activity {
+	cards := make(map[string]*Activity, len(users))
+	for _, user := range users {
+		if user.ID != "" {
+			cards[user.ID] = &Activity{
+				Daily:      activity.UserDaily[user.ID],
+				Timestamps: make([]time.Time, 0, user.Messages),
+			}
+		}
+	}
+	for i := range chat.Messages {
+		msg := &chat.Messages[i]
+		card := cards[msg.FromID]
+		if card == nil || msg.Type != "message" {
+			continue
+		}
+		if date, err := ParseDate(msg.Date); err == nil {
+			card.addTime(date)
+		}
+	}
+	for _, card := range cards {
+		card.sortTimes()
+	}
+	return cards
 }
 
 // поиск индекса максимального элемента

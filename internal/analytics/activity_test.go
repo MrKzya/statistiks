@@ -1,6 +1,7 @@
 package analytics
 
 import (
+	"maps"
 	"slices"
 	"testing"
 	"time"
@@ -351,5 +352,26 @@ func TestInvalidStreakDate(t *testing.T) {
 
 	if streak.Days != 2 {
 		t.Errorf("Получен стрик %d, ожидалось 2", streak.Days)
+	}
+}
+
+func TestCardActivities(t *testing.T) {
+	chat := model.Chat{Messages: []model.Message{
+		{Type: "message", FromID: "a", Date: "2024-03-01T10:15:00"},
+		{Type: "message", FromID: "b", Date: "2024-03-01T12:15:00"},
+		{Type: "message", FromID: "a", Date: "2024-02-29T23:59:59"},
+		{Type: "service", FromID: "a", Date: "2024-03-02T00:00:00"},
+		{Type: "message", FromID: "a", Date: "без даты"},
+		{Type: "message", Date: "2024-01-01T00:00:00"},
+	}}
+	activity := CalculateActivity(chat)
+	users := CountMessages(chat).Users
+	cards := activity.CardActivities(chat, []*UserStats{users["a"], users[""]})
+	got := cards["a"]
+	want := CalculateUserActivity(chat, "a")
+	if len(cards) != 1 || got == nil || got.Messages != want.Messages || got.Hourly != want.Hourly || got.Weekday != want.Weekday ||
+		got.FirstMessage != want.FirstMessage || got.LastMessage != want.LastMessage || !slices.Equal(got.Timestamps, want.Timestamps) ||
+		!maps.Equal(got.Daily, want.Daily) {
+		t.Fatalf("Неверная активность карточек: %+v", got)
 	}
 }

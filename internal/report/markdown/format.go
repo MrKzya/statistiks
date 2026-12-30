@@ -2,6 +2,7 @@ package markdown
 
 import (
 	"fmt"
+	"io"
 	"math"
 	"strings"
 	"time"
@@ -57,7 +58,10 @@ func bar(n, maximum int) string {
 	return strings.Repeat("█", min(20, size))
 }
 
-func (m *markdown) line(s string) { fmt.Fprintln(m.w, s) }
+func (m *markdown) line(s string) {
+	io.WriteString(m.w, s)
+	io.WriteString(m.w, "\n")
+}
 
 func (m *markdown) heading(title string) {
 	m.line("\n" + strings.Repeat("#", m.level) + " " + title + "\n")
@@ -79,10 +83,16 @@ func (m *markdown) table(columns ...string) {
 
 func (m *markdown) row(cells ...any) {
 	for _, cell := range cells {
-		if n, ok := cell.(int); ok {
-			cell = number(n)
+		io.WriteString(m.w, "| ")
+		switch v := cell.(type) {
+		case int:
+			io.WriteString(m.w, number(v))
+		case string:
+			io.WriteString(m.w, v)
+		default:
+			fmt.Fprint(m.w, v)
 		}
-		fmt.Fprint(m.w, "| ", cell, " ")
+		io.WriteString(m.w, " ")
 	}
 	m.line("|")
 }
