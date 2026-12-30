@@ -6,6 +6,7 @@ import (
 	"io"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/MrKzya/statistiks/internal/report"
 )
@@ -27,12 +28,17 @@ type config struct {
 
 // Разбираем аргументы командной строки
 func parseFlags(args []string) (config, error) {
+	return parseFlagsAt(args, time.Now())
+}
+
+func parseFlagsAt(args []string, now time.Time) (config, error) {
 	var cfg config
 
 	flags := flag.NewFlagSet("statistiks", flag.ContinueOnError)
 	// Ошибку выводим один раз в Run
 	flags.SetOutput(io.Discard)
 	flags.Usage = func() {}
+	flags.BoolVar(&cfg.Wrapped, "wrapped", false, "Сформировать итоги года")
 	flags.StringVar(&cfg.Year, "year", "", "ГГГГ — календарный год")
 	flags.StringVar(&cfg.Month, "month", "", "ММ.ГГГГ — календарный месяц")
 	flags.StringVar(&cfg.Compare, "compare", "", "ГГГГ для года, ММ.ГГГГ для месяца, ДД.ММ.ГГГГ для начала второго диапазона")
@@ -48,6 +54,14 @@ func parseFlags(args []string) (config, error) {
 	}
 	flags.Func("last", "N — последние N календарных дней до последнего сообщения включительно", positive(&cfg.Last))
 	flags.Func("min-messages", "N — минимум сообщений для карточек и рейтингов", positive(&cfg.MinMessages))
+	flags.Func("max-users", "N — максимальное количество участников в персональном отчёте (0 — без карточек)", func(s string) error {
+		n, err := strconv.Atoi(s)
+		if err != nil || strings.HasPrefix(s, "-") || strings.HasPrefix(s, "+") {
+			return fmt.Errorf("ожидается целое число от нуля")
+		}
+		cfg.MaxUsers = &n
+		return nil
+	})
 	flags.Func("exclude-user", "Имя или ID исключаемого участника, можно повторять", func(s string) error {
 		if strings.TrimSpace(s) == "" {
 			return fmt.Errorf("не указано имя участника")
@@ -154,6 +168,17 @@ func parseFlags(args []string) (config, error) {
 		return config{}, fmt.Errorf("не указано значение -%s", empty)
 	}
 
+	if cfg.Wrapped {
+		if cfg.Month != "" || cfg.From != "" || cfg.To != "" || cfg.Last != 0 {
+			return config{}, fmt.Errorf("-wrapped несовместим с -month, -from, -to и -last")
+		}
+		if cfg.Mode != "" && cfg.Mode != "summary" {
+			return config{}, fmt.Errorf("-wrapped несовместим с -%s", cfg.Mode)
+		}
+		if cfg.Year == "" {
+			cfg.Year = strconv.Itoa(wrappedYear(now))
+		}
+	}
 	cfg.Anonymous = cfg.Anonymous || cfg.Private
 	if cfg.Mode != "" && cfg.Sections() {
 		return config{}, fmt.Errorf("-%s несовместим с выбором разделов", cfg.Mode)

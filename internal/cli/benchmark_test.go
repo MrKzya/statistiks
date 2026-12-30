@@ -78,3 +78,50 @@ func BenchmarkChat(b *testing.B) {
 		})
 	}
 }
+
+type byteCounter int64
+
+func (n *byteCounter) Write(p []byte) (int, error) {
+	*n += byteCounter(len(p))
+	return len(p), nil
+}
+
+// Генерация переписки не входит в измерение анализа и записи отчёта.
+func BenchmarkLargeReport(b *testing.B) {
+	chat := benchmarkChat(50000)
+	for i := range chat.Messages {
+		msg := &chat.Messages[i]
+		id := strconv.Itoa((i + i/1000) % 1000)
+		msg.FromID = "id" + id
+		msg.From = "Участник " + id
+		if i%7 == 1 {
+			msg.ReplyToID = i
+		}
+	}
+	for _, format := range []string{"md", "text"} {
+		for _, limit := range []string{"all", "10", "50", "0"} {
+			b.Run(format+"/"+limit, func(b *testing.B) {
+				args := []string{"-format", format}
+				if limit != "all" {
+					args = append(args, "-max-users", limit)
+				}
+				cfg, err := parseFlags(args)
+				if err != nil {
+					b.Fatal(err)
+				}
+				var size byteCounter
+				for b.Loop() {
+					size = 0
+					r, err := cfg.analyze(chat)
+					if err != nil {
+						b.Fatal(err)
+					}
+					if err := cfg.writeTo(&size, r); err != nil {
+						b.Fatal(err)
+					}
+				}
+				b.ReportMetric(float64(size), "report-B/op")
+			})
+		}
+	}
+}

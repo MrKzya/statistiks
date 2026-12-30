@@ -130,12 +130,18 @@ func calculateStats(chat model.Chat, details bool) Stats {
 
 // сортировка участников по кол-ву сообщений
 func SortedUsers(stats Stats) []*UserStats {
+	return SortedUsersWithMinimum(stats, 0)
+}
+
+func SortedUsersWithMinimum(stats Stats, minimum int) []*UserStats {
 	// пустой срез с запасом под всех участников
 	users := make([]*UserStats, 0, len(stats.Users))
 
 	// Из словаря в срез
 	for _, user := range stats.Users {
-		users = append(users, user)
+		if user.Messages >= minimum {
+			users = append(users, user)
+		}
 	}
 
 	// Сортировка по убыванию сообщений

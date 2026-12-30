@@ -7,6 +7,14 @@ import (
 	"github.com/MrKzya/statistiks/internal/report"
 )
 
+func (out textOutput) participants() []*analytics.UserStats {
+	users, notice := out.data.LimitUsers(out.data.Users())
+	if notice != "" {
+		fmt.Fprintln(out.w, "\n"+notice)
+	}
+	return users
+}
+
 // функция вывода статистики
 func (out textOutput) printStats(stats analytics.Stats, activity analytics.Activity, behavior analytics.BehaviorStats) {
 	fmt.Fprintln(out.w, "\nСтатистика переписки")
@@ -26,7 +34,7 @@ func (out textOutput) printStats(stats analytics.Stats, activity analytics.Activ
 	)
 
 	// Статистика каждого чатерса по убыванию активности
-	for _, user := range out.data.Users() {
+	for _, user := range out.participants() {
 		fmt.Fprintln(out.w, "\nУчастник:", user.Name)
 		out.printParticipant(user, stats, activity, behavior)
 	}

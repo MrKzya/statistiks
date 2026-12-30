@@ -11,6 +11,13 @@ import (
 
 const dateLayout = "02.01.2006"
 
+func wrappedYear(now time.Time) int {
+	if now.Month() == time.December {
+		return now.Year()
+	}
+	return now.Year() - 1
+}
+
 type period struct {
 	from, to, label, title string
 }

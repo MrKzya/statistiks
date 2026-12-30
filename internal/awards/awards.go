@@ -228,7 +228,8 @@ func Ranking(awards []Award, pairs []analytics.Interaction) []analytics.Frequenc
 func ForUser(awards []Award, id string) []Award {
 	var result []Award
 	for _, award := range awards {
-		if slices.Contains(award.Winners, id) {
+		// Calculate сортирует ID победителей.
+		if _, ok := slices.BinarySearch(award.Winners, id); ok {
 			award.Winners = []string{id}
 			result = append(result, award)
 		}

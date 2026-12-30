@@ -29,7 +29,7 @@ func (out textOutput) sections() {
 		if r.User != nil {
 			out.printSentReactions(r.Stats.SentReactions[r.User.ID], r.Stats.Users)
 		} else {
-			for _, u := range r.Users() {
+			for _, u := range out.participants() {
 				fmt.Fprintln(out.w, "\nУчастник:", u.Name)
 				out.printReactionStats(u.Reactions, u.Messages)
 				out.printSentReactions(r.Stats.SentReactions[u.ID], r.Stats.Users)

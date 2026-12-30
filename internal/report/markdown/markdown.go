@@ -5,6 +5,7 @@ import (
 	"io"
 
 	"github.com/MrKzya/statistiks/internal/analytics"
+	"github.com/MrKzya/statistiks/internal/awards"
 	"github.com/MrKzya/statistiks/internal/report"
 )
 
@@ -62,6 +63,13 @@ func Write(w io.Writer, r *report.Data) {
 		}
 	}
 	m.header()
+	var notice string
+	if r.Full || r.Options.Activity || r.Options.Behavior || r.Options.Reactions {
+		m.users, notice = r.LimitUsers(m.users)
+		if notice != "" && (!r.Full || len(m.users) == 0) {
+			m.line("\n" + notice)
+		}
+	}
 	if r.Empty {
 		m.line("\nНет сообщений за выбранный период.")
 	}
@@ -115,7 +123,7 @@ func Write(w io.Writer, r *report.Data) {
 		sections = append(sections, section{"interactions", "🤝 Взаимодействия", m.interactionSection})
 	}
 	if r.Full && r.User == nil && len(m.users) > 0 {
-		sections = append(sections, section{"users", "👤 Персональная статистика", m.participants})
+		sections = append(sections, section{"users", "👤 Персональная статистика", func() { m.participants(notice) }})
 	}
 	if r.Full || r.Options.Awards {
 		sections = append(sections, section{"awards", "🏆 Номинации", func() { m.awardSection(r.Awards, r.Pairs, r.User == nil) }})
@@ -165,7 +173,10 @@ func (m *markdown) header() {
 	if m.Title != "" {
 		title = m.Title
 	}
-	m.line("# " + m.Options.Decorate("📊 "+title) + "\n")
+	if !m.Options.Wrapped {
+		title = m.Options.Decorate("📊 " + title)
+	}
+	m.line("# " + title + "\n")
 	if m.User != nil {
 		m.line("> **Участник:** " + m.name(m.User.ID) + "  ")
 	}
@@ -193,12 +204,15 @@ func (m *markdown) openUser(u *analytics.UserStats) {
 	fmt.Fprintf(m.w, "<summary>%s — %s %s</summary>\n\n", m.Options.Decorate("👤 "+m.name(u.ID)), number(u.Messages), report.MessageWord(u.Messages))
 }
 
-func (m *markdown) participants() {
+func (m *markdown) participants(notice string) {
+	if notice != "" {
+		m.line(notice)
+	}
 	// Подзаголовки внутри карточки на один уровень ниже
 	card := *m
 	card.level++
+	activities := m.Activity.CardActivities(m.Chat, m.users)
 	for _, u := range m.users {
-		card.Data = m.ForUser(u)
 		m.openUser(u)
 		m.heading("Общая статистика")
 		card.general(u)
@@ -207,8 +221,8 @@ func (m *markdown) participants() {
 		card.textStats(u.Text, true)
 
 		m.heading("Активность")
-		if u.ID != "" {
-			card.activitySection(card.Activity, true)
+		if activity := activities[u.ID]; activity != nil {
+			card.activitySection(*activity, true)
 		} else {
 			m.line("Нет данных об активности.")
 		}
@@ -217,7 +231,7 @@ func (m *markdown) participants() {
 		card.userBehavior(u)
 
 		m.heading("Номинации")
-		card.awardSection(card.Awards, card.Pairs, false)
+		card.awardSection(awards.ForUser(m.Awards, u.ID), analytics.UserInteractions(m.Pairs, u.ID), false)
 		m.line("\n</details>")
 	}
 }
